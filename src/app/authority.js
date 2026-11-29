@@ -4,6 +4,7 @@ import {app} from './state';
 import {actorOf, apply} from '../engine/engine';
 import {clone} from '../engine/util';
 import {t} from '../i18n/core';
+import {trackLocalEnd} from '../lib/analytics';
 import {lsGet, lsSet} from '../lib/storage';
 import {addBot, handleRequest, lobbyJoin as lobbyJoinT, playJoin as playJoinT, removeSeat, startGame, timeUp, timerStamp, toggleBot} from '../online/table';
 import {toast} from '../ui/dom';
@@ -26,7 +27,7 @@ setInterval(timerTick,500);
 export function commit(){
   if(!app.G) return;
   app.G.updated=Date.now(); timerStamp(app.G,Date.now());
-  if(app.MODE==='local') lsSet('moropoly.local.v2',app.G);
+  if(app.MODE==='local'){lsSet('moropoly.local.v2',app.G); if(app.G.over) trackLocalEnd(app.G);}
   if(app.MODE==='host'&&app.NET.T) app.NET.T.push(app.G);
   onState(clone(app.G));
 }

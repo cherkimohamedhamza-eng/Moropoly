@@ -1,8 +1,9 @@
 // The game server's table logic, with a pretend clock.
 import { describe, expect, it } from 'vitest';
-import { Room, KEEP_OVER } from '../src/online/room';
+import { Room, KEEP_OVER, KEEP_IDLE } from '../src/online/room';
 import type { Game } from '../src/engine/types';
 import { cleanSettings, DRAFT_AFTER, DRAFT_MAX, type Lobby } from '../src/online/table';
+import { applyStatEvent, buildStatsReport, emptyStore, parseClientEvent, parseServerEvent } from '../server/stats';
 
 const HOST = 'khost', ANA = 'kana', BOB = 'kbob';
 const T0 = 1_000_000;
@@ -212,5 +213,45 @@ describe('the house rules a host sends', () => {
     expect(cleanSettings({ board: 'grand', chrika: true, cash: 30000, salary: 3000, fine: 250, goDouble: true, riadNow: false, jailRent: false }))
       .toEqual({ board: 'grand', chrika: true, cash: 30000, salary: 3000, fine: 250, goDouble: true, riadNow: false, jailRent: false });
     expect(cleanSettings({ cash: 999999, salary: -5, fine: 0, goDouble: 'yes' as unknown as boolean, chrika: 1 as unknown as boolean })).toEqual({});
+  });
+});
+
+describe('empty room hibernation', () => {
+  it('only arms the expiration alarm when nobody is connected, and refreshes the turn timer on reconnect', () => {
+    const r = lobby();
+    r.handle(ANA, { t: 'join', name: 'Salma', token: 1 }, T0);
+    r.handle(HOST, { t: 'host', op: 'settings', settings: { timer: 30 } }, T0);
+    r.handle(HOST, { t: 'host', op: 'start' }, T0);
+    expect(r.nextWake(true)).toBe(T0 + 33000);
+    expect(r.nextWake(false)).toBe(T0 + KEEP_IDLE);
+    // Player returns 2 hours later: resume gives them a fresh turn clock instead of instant timeout
+    const later = T0 + 2 * 3600e3;
+    expect(r.resume(later)).toBe(true);
+    expect(G(r).tEnd).toBe(later + 33000);
+    expect(r.nextWake(true)).toBe(later + 33000);
+  });
+});
+
+describe('anonymous gameplay stats', () => {
+  it('validates client vs server events and aggregates daily and total counts', () => {
+    expect(parseClientEvent({ t: 'onlineStart' })).toBeNull(); // client cannot spoof server events
+    expect(parseClientEvent({ t: 'visit', lang: 'fr', device: 'mobile' })).toEqual({ t: 'visit', lang: 'fr', device: 'mobile' });
+    expect(parseServerEvent({ t: 'onlineStart', board: 'grand', humans: 3 })).toEqual({ t: 'onlineStart', board: 'grand', humans: 3 });
+
+    const store = emptyStore('2026-11-29');
+    applyStatEvent(store, { t: 'visit', lang: 'en', device: 'desktop' }, '2026-11-29');
+    applyStatEvent(store, { t: 'localStart', board: 'grand', humans: 1 }, '2026-11-29');
+    applyStatEvent(store, { t: 'localEnd', board: 'grand' }, '2026-11-29');
+    applyStatEvent(store, { t: 'onlineRoom' }, '2026-11-29');
+    applyStatEvent(store, { t: 'onlineStart', board: 'classic', humans: 2 }, '2026-11-29');
+    applyStatEvent(store, { t: 'onlineEnd', board: 'classic' }, '2026-11-29');
+
+    const report = buildStatsReport(store, Date.parse('2026-11-29T16:00:00Z'));
+    expect(report.today).toMatchObject({
+      visits: 1, localStarts: 1, localEnds: 1, onlineRooms: 1, onlineStarts: 1, onlineEnds: 1, onlineHumans: 2,
+      boardGrand: 1, boardClassic: 1, lang: { en: 1, fr: 0, ar: 0 }, device: { mobile: 0, desktop: 1 },
+    });
+    expect(report.totals.visits).toBe(1);
+    expect(report.days).toHaveLength(1);
   });
 });

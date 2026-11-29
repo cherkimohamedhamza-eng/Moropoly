@@ -125,9 +125,26 @@ export class Room {
     if (b) d.botAt = Math.max(d.busyUntil, now) + botDelay(b.a.t === 'manage', !!G.settings.fast);
   }
 
-  /** when to wake up for the computer, the turn timer, or to delete a finished or abandoned table */
-  nextWake(): number | null {
+  /** wakes a paused room when a player reconnects, refreshing any expired turn clock so they don't time out immediately */
+  resume(now: number): boolean {
+    const d = this.d; if (!d || d.G.status !== 'play') return false;
+    const G = d.G as Game;
+    if (G.over) return false;
+    let changed = false;
+    if (G.tEnd != null && now >= G.tEnd) {
+      G.tk = null; G.tPause = null; delete G.drafting;
+      timerStamp(G, now);
+      changed = true;
+    }
+    this.schedule(now);
+    return changed;
+  }
+
+  /** when to wake up for the computer, the turn timer, or to delete a finished or abandoned table.
+   *  When nobody is connected (`active = false`), only the expiration alarm is armed so empty rooms hibernate. */
+  nextWake(active = true): number | null {
     const d = this.d; if (!d) return null;
+    if (!active) return this.expiresAt();
     const G = d.G as Game;
     const times = [d.botAt, G.status === 'play' && !G.over ? G.tEnd : null, this.expiresAt()].filter((x): x is number => typeof x === 'number');
     return times.length ? Math.min(...times) : null;
