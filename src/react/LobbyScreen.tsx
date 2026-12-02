@@ -3,7 +3,7 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {amHost, hostAct, lobbyAct} from '../app/authority';
 import {hostOnline, onlineCids} from '../app/online';
-import {app, inClaude, inviteLink, myName, saveName, type LobbyPanel} from '../app/state';
+import {app, inClaude, inDiscord, inviteLink, myName, saveName, type LobbyPanel} from '../app/state';
 import {TOKENS} from '../engine/data';
 import {range} from '../engine/util';
 import {t, tokN} from '../i18n/core';
@@ -31,9 +31,10 @@ const Parade = ({tokens, style}: {tokens: number[]; style: React.CSSProperties})
 );
 
 function Connecting({panel}: {panel: Extract<LobbyPanel, {kind: 'connecting'}>}) {
+  const dc = inDiscord();
   return (
     <>
-      <div className="bar-top"><BackButton onClick={goHome} /><div className="sp" /><GameChip code={panel.code} /></div>
+      <div className="bar-top">{!dc && <BackButton onClick={goHome} />}<div className="sp" />{dc ? <span className="dc-badge">Discord Activity</span> : <GameChip code={panel.code} />}</div>
       <div className="card" style={{maxWidth: 560, margin: '40px auto', textAlign: 'center'}}>
         <Parade tokens={[0, 2, 3]} style={{margin: '6px 0 18px'}} />
         <h2 className="h2">{t(panel.title)}</h2>
@@ -125,32 +126,45 @@ function Table({V}: {V: Lobby}) {
     hostAct({op: 'pin', pin: ''});
   };
 
+  const dc = inDiscord();
   return (
     <>
-      <div className="bar-top"><BackButton onClick={goHome} /><div className="sp" /><LangSwitch /><GameChip code={V.code} /></div>
+      <div className="bar-top">{!dc && <BackButton onClick={goHome} />}<div className="sp" /><LangSwitch />{dc ? <span className="dc-badge">Discord Activity</span> : <GameChip code={V.code} />}</div>
       <div className="eyebrow">{isHost ? t('lb.hosting') : t('lb.invited')}</div>
       <h2 className="h2">{t('lb.h2')}</h2>
       <div className="lobby">
         <div className="card">
-          <div className="eyebrow" style={{marginBottom: 8}}>{t('lb.invite')}</div>
-          <div className="code">{V.code.toUpperCase()}</div>
-          <p className="muted" style={{fontSize: 13}}>{t('lb.send')}{t('lb.lateJoin')}{inClaude() ? t('lb.claude') : app.MODE === 'online' ? t('lb.server') : t('lb.keepOpen')}</p>
-          {isHost ? (
-            <div className="opt" style={{flexDirection: 'column', alignItems: 'stretch', gap: 8, margin: '4px 0 6px'}}>
-              <b>{t('pin.set')}</b><span>{t('pin.setHelp')}</span>
-              <div className="invite">
-                <input className="field" inputMode="numeric" pattern="[0-9]*" maxLength={6} dir="ltr" placeholder="1234" value={pinDraft} aria-label={t('pin.set')}
-                  style={{maxWidth: 140, fontFamily: 'var(--f-display)', letterSpacing: '.3em'}} onChange={e => setPinDraft(e.target.value)} />
-                <button className="btn sm" onClick={savePin}>{t('pin.save')}</button>
-                {V.pinOn && <button className="btn sm ghost" onClick={clearPin}>{t('pin.remove')}</button>}
-              </div>
-              <span className="muted" style={{fontSize: 12}}>{V.pinOn ? t('pin.on', {c: savedPin() || '••••'}) : t('pin.off')}</span>
+          {dc ? (
+            <div className="dc-lobby-box">
+              <div className="eyebrow" style={{marginBottom: 6}}>{t('dc.lobbyTitle')}</div>
+              <p className="muted" style={{fontSize: 13, margin: '0 0 12px'}}>{t('dc.lobbyDesc')}</p>
+              {app.discord.invite && (
+                <button className="btn sm metal" onClick={() => app.discord.invite?.()}>{t('dc.inviteBtn')}</button>
+              )}
             </div>
-          ) : V.pinOn ? <p className="muted" style={{fontSize: 12.5}}>{t('pin.onOther')}</p> : null}
-          <div className="invite">
-            <input ref={linkInput} className="field" readOnly dir="ltr" value={link} aria-label={t('lb.invite')} />
-            <button className="btn sm metal" onClick={copyLink}>{t('btn.copy')}</button>
-          </div>
+          ) : (
+            <>
+              <div className="eyebrow" style={{marginBottom: 8}}>{t('lb.invite')}</div>
+              <div className="code">{V.code.toUpperCase()}</div>
+              <p className="muted" style={{fontSize: 13}}>{t('lb.send')}{t('lb.lateJoin')}{inClaude() ? t('lb.claude') : app.MODE === 'online' ? t('lb.server') : t('lb.keepOpen')}</p>
+              {isHost ? (
+                <div className="opt" style={{flexDirection: 'column', alignItems: 'stretch', gap: 8, margin: '4px 0 6px'}}>
+                  <b>{t('pin.set')}</b><span>{t('pin.setHelp')}</span>
+                  <div className="invite">
+                    <input className="field" inputMode="numeric" pattern="[0-9]*" maxLength={6} dir="ltr" placeholder="1234" value={pinDraft} aria-label={t('pin.set')}
+                      style={{maxWidth: 140, fontFamily: 'var(--f-display)', letterSpacing: '.3em'}} onChange={e => setPinDraft(e.target.value)} />
+                    <button className="btn sm" onClick={savePin}>{t('pin.save')}</button>
+                    {V.pinOn && <button className="btn sm ghost" onClick={clearPin}>{t('pin.remove')}</button>}
+                  </div>
+                  <span className="muted" style={{fontSize: 12}}>{V.pinOn ? t('pin.on', {c: savedPin() || '••••'}) : t('pin.off')}</span>
+                </div>
+              ) : V.pinOn ? <p className="muted" style={{fontSize: 12.5}}>{t('pin.onOther')}</p> : null}
+              <div className="invite">
+                <input ref={linkInput} className="field" readOnly dir="ltr" value={link} aria-label={t('lb.invite')} />
+                <button className="btn sm metal" onClick={copyLink}>{t('btn.copy')}</button>
+              </div>
+            </>
+          )}
           <div className="sec" style={{marginTop: 18}}>{t('lb.atTable', {n: players.length})}</div>
           <div className="roster">
             {players.length ? players.map((p, k) => (

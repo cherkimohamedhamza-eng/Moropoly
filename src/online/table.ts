@@ -137,6 +137,16 @@ export function startGame(G: Lobby): Game | null {
   for (const k of ['nonce', 'hostKey', 'hostDh']) if (G[k]) (g as unknown as Record<string, unknown>)[k] = G[k];
   return g;
 }
+/** resets a finished table back to a fresh lobby with the same seated players and rules */
+export function rematchLobby(G: Game, now: number): Lobby | null {
+  if (G.status !== 'play' || !G.over) return null;
+  const L = newLobby(String(G.code || ''), G.hostCid || null, now);
+  L.settings = {...DEFAULT_SETTINGS, ...G.settings};
+  L.players = G.players.slice(0, 8).map(p => ({cid: p.cid || null, name: p.name, token: p.token, human: !!p.cid || p.human}));
+  L.pinOn = !!G.pinOn; L.denied = G.denied || {};
+  for (const k of ['nonce', 'hostKey', 'hostDh']) if ((G as unknown as Record<string, unknown>)[k]) L[k] = (G as unknown as Record<string, unknown>)[k];
+  return L;
+}
 export function addBot(G: Lobby): boolean {
   if (G.players.length >= 8) return false;
   const used = new Set(G.players.map(p => p.token));

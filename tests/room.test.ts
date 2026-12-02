@@ -4,6 +4,8 @@ import { Room, KEEP_OVER, KEEP_IDLE } from '../src/online/room';
 import type { Game } from '../src/engine/types';
 import { cleanSettings, DRAFT_AFTER, DRAFT_MAX, type Lobby } from '../src/online/table';
 import { applyStatEvent, buildStatsReport, emptyStore, parseClientEvent, parseServerEvent } from '../server/stats';
+import { deriveDiscordSeatSecret, handleDiscordConfig, handleDiscordToken } from '../server/discord';
+import { clientIdFromHost, discordRoomCode, isCode } from '../src/online/protocol';
 
 const HOST = 'khost', ANA = 'kana', BOB = 'kbob';
 const T0 = 1_000_000;
@@ -253,5 +255,71 @@ describe('anonymous gameplay stats', () => {
     });
     expect(report.totals.visits).toBe(1);
     expect(report.days).toHaveLength(1);
+  });
+});
+
+describe('online rematch', () => {
+  it('lets only the host reset a finished match back to a fresh lobby with the same seats and rules', () => {
+    const r = started(ANA);
+    expect(r.handle(HOST, { t: 'host', op: 'rematch' }, T0 + 1000)).toBe('rejected'); // cannot rematch mid-game
+    G(r).over = true;
+    expect(r.handle(ANA, { t: 'host', op: 'rematch' }, T0 + 2000)).toBe('rejected'); // only host
+    expect(r.handle(HOST, { t: 'host', op: 'rematch' }, T0 + 2000)).toBe('changed');
+    expect(L(r).status).toBe('lobby');
+    expect(L(r).code).toBe('abcd2345');
+    expect(L(r).players.map(p => p.cid)).toEqual([HOST, ANA]);
+    expect(r.handle(HOST, { t: 'host', op: 'start' }, T0 + 3000)).toBe('changed');
+    expect(G(r).status).toBe('play');
+    expect(G(r).over).toBe(false);
+  });
+});
+
+describe('Discord Activity integration', () => {
+  it('derives deterministic valid room codes and parses discordsays hostnames', async () => {
+    const c1 = await discordRoomCode('inst-voice-channel-123');
+    const c2 = await discordRoomCode('inst-voice-channel-123');
+    const c3 = await discordRoomCode('inst-voice-channel-999');
+    expect(c1).toBe(c2);
+    expect(c1).not.toBe(c3);
+    expect(c1.startsWith('dc')).toBe(true);
+    expect(c1).toHaveLength(12);
+    expect(isCode(c1)).toBe(true);
+    expect(clientIdFromHost('123456789012345678.discordsays.com')).toBe('123456789012345678');
+    expect(clientIdFromHost('moropoly.win')).toBeNull();
+  });
+
+  it('handles /api/discord/config and /api/discord/token OAuth2 exchange with HMAC seat secrets', async () => {
+    const cfgOff = await handleDiscordConfig({}).json();
+    expect(cfgOff).toEqual({ enabled: false, clientId: null });
+
+    const env = { DISCORD_CLIENT_ID: '123456789012345678', DISCORD_CLIENT_SECRET: 'super-secret-value' };
+    const cfgOn = await handleDiscordConfig(env).json();
+    expect(cfgOn).toEqual({ enabled: true, clientId: '123456789012345678' });
+
+    const unconf = await handleDiscordToken(new Request('https://moropoly.win/api/discord/token', { method: 'POST', body: '{"code":"abc123"}' }), {});
+    expect(unconf.status).toBe(503);
+
+    const bad = await handleDiscordToken(new Request('https://moropoly.win/api/discord/token', { method: 'POST', body: '{"code":""}' }), env);
+    expect(bad.status).toBe(400);
+
+    const mockFetch = (async (url: string | URL | Request) => {
+      const u = String(url);
+      if (u.endsWith('/oauth2/token')) return Response.json({ access_token: 'tok_xyz' });
+      if (u.endsWith('/users/@me')) return Response.json({ id: '9988776655', global_name: 'Hamza', username: 'hamza_ma' });
+      return new Response('not found', { status: 404 });
+    }) as typeof fetch;
+
+    const okRes = await handleDiscordToken(
+      new Request('https://moropoly.win/api/discord/token', { method: 'POST', body: JSON.stringify({ code: 'valid_code_123' }) }),
+      env,
+      mockFetch,
+    );
+    expect(okRes.status).toBe(200);
+    const body = (await okRes.json()) as { access_token: string; seatSecret: string; user: { id: string; name: string } };
+    expect(body.access_token).toBe('tok_xyz');
+    expect(body.user).toEqual({ id: '9988776655', name: 'Hamza' });
+    expect(body.seatSecret).toBe(await deriveDiscordSeatSecret(env.DISCORD_CLIENT_SECRET, '9988776655'));
+    expect(body.seatSecret.length).toBeGreaterThanOrEqual(20);
+    expect(body.seatSecret).not.toBe(await deriveDiscordSeatSecret(env.DISCORD_CLIENT_SECRET, '1111111111'));
   });
 });

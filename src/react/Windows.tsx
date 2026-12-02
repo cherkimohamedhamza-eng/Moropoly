@@ -2,8 +2,8 @@
 // install the app. One window shows at a time. The auction and trade windows can be shrunk to a pill to see
 // the board; a shrunk window waits while another opens (a deed card, say) and comes back after it.
 import {useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
-import {commit, dispatch, drafting, lobbyJoin, playJoin, sendIntent} from '../app/authority';
-import {app, saveName} from '../app/state';
+import {amHost, commit, dispatch, drafting, hostAct, lobbyJoin, playJoin, sendIntent} from '../app/authority';
+import {app, inDiscord, saveName} from '../app/state';
 import {BAND, BILL_DAR, BILL_RIAD, GHEDR_UNLOCK_ROUND, GROUPS, RAIL_RENT, RAIL_SIDE, boardOf} from '../engine/data';
 import {canGhedr, canShufa, chrikaCandidates, netWorth, shufaPrice, sideBonus, tradeable} from '../engine/engine';
 import type {Action, Game, GroupId} from '../engine/types';
@@ -901,10 +901,19 @@ function SeatWindow() {
 function GameOverWindow() {
   const V = game(); if (!V) return null;
   const rank = [...V.players].sort((a, b) => (+a.bankrupt - +b.bankrupt) || netWorth(V, b) - netWorth(V, a));
+  const online = app.MODE === 'online' || app.MODE === 'host';
+  const canRematch = online && amHost();
+  const dc = inDiscord();
   return (
     <Frame kind="over" title={t('go.title', {p: rank[0].name})} footer={<>
       <button className="btn" onClick={closeModal}>{t('btn.look')}</button>
-      <button className="btn red" onClick={() => { closeModal(); goHome(); }}>{t('btn.backHome')}</button>
+      {canRematch && (
+        <button className="btn red" onClick={() => { closeModal(); hostAct({op: 'rematch'}); }}>{t('btn.rematch')}</button>
+      )}
+      {!dc && (
+        <button className={canRematch ? 'btn ghost' : 'btn red'} onClick={() => { closeModal(); goHome(); }}>{t('btn.backHome')}</button>
+      )}
+      {dc && !canRematch && <span className="muted" style={{fontSize: 12.5}}>{t('dc.waitRematch')}</span>}
     </>}>
       <div className="plist">
         {rank.map((p, k) => (

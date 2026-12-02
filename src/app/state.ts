@@ -58,7 +58,23 @@ interface AppState {
   boardFx: BoardFx;
   /** claude capabilities, resolved once */
   CAPS: unknown;
+  /** Discord Activity runtime state (populated only when launched inside Discord) */
+  discord: {
+    active: boolean;
+    ready: boolean;
+    pip: boolean;
+    code: string | null;
+    name: string | null;
+    userId: string | null;
+    channelId: string | null;
+    invite: (() => void) | null;
+  };
 }
+
+const DISCORD_FRAME = (() => {
+  try { return typeof location !== 'undefined' && new URLSearchParams(location.search).has('frame_id'); }
+  catch { return false; }
+})();
 
 /* shared app state: read and written by several modules */
 export const app: AppState = {
@@ -89,12 +105,19 @@ export const app: AppState = {
   home: {note: [], canHost: true, games: [], canInstall: false},
   boardFx: noBoardFx(),
   CAPS: null,
+  discord: {active: DISCORD_FRAME, ready: false, pip: false, code: null, name: null, userId: null, channelId: null, invite: null},
 };
 
 const ARTIFACT_URL = 'https://claude.ai/artifact/XDcFd4N2BwtHHV2BwcZCFb';
-export const myName = (): string => { const n = lsGet('moropoly.name'); return (typeof n === 'string' && n.trim()) ? n.trim().slice(0, 16) : ''; };
+export const myName = (): string => {
+  const n = lsGet('moropoly.name');
+  if (typeof n === 'string' && n.trim()) return n.trim().slice(0, 16);
+  if (app.discord.name && app.discord.name.trim()) return app.discord.name.trim().slice(0, 16);
+  return '';
+};
 export const saveName = (n: string) => { if (n && n.trim()) lsSet('moropoly.name', n.trim().slice(0, 16)); };
 export const inClaude = () => { const c = (window as {claude?: {use?: unknown}}).claude; return !!(c && typeof c.use === 'function'); };
+export const inDiscord = () => !!(DISCORD_FRAME || app.discord.active);
 export function ensureCid(): string {
   if (app.myCid) return app.myCid;
   let c: string | null = null; try { c = localStorage.getItem('moropoly.cid'); } catch (e) { /* storage blocked */ }

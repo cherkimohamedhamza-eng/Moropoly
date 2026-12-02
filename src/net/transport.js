@@ -1,13 +1,26 @@
 // Picks how to connect for online play, and works out what the home page says about it.
-import {joinGame} from '../app/online';
-import {app, ensureCid, inClaude} from '../app/state';
+import {joinGame, joinOrHostDiscord} from '../app/online';
+import {app, ensureCid, inClaude, inDiscord} from '../app/state';
 import {refresh} from '../react/store';
+import {show} from '../ui/view';
 import {ClaudeT, claudeCaps} from './claude';
 import {ServerT, serverCid} from './server';
 
 export function newTransport(){return inClaude()?ClaudeT():ServerT();}
 
 export async function initNet(){
+  if(inDiscord()){
+    app.lobbyPanel={kind:'connecting',code:'discord',title:'dc.connecting',hint:['dc.connectHint']};
+    show('lobby'); refresh();
+    let code=null;
+    try{
+      const {initDiscord}=await import('./discord');
+      code=await initDiscord();
+    }catch(e){}
+    try{if(!app.myCid&&window.crypto&&crypto.subtle) app.myCid=await serverCid();}catch(e){}
+    ensureCid();
+    if(code){joinOrHostDiscord(code); return;}
+  }
   if(inClaude()) await claudeCaps();
   else{try{if(window.crypto&&crypto.subtle) app.myCid=await serverCid();}catch(e){}}
   ensureCid();

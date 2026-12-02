@@ -3,7 +3,7 @@
 import {useEffect, useState, type CSSProperties, type ReactNode} from 'react';
 import {amHost, dispatch, hostAct} from '../app/authority';
 import {hostOnline, onlineCids} from '../app/online';
-import {app} from '../app/state';
+import {app, inDiscord} from '../app/state';
 import {GHEDR_UNLOCK_ROUND, LOAN_MAX, LOAN_RATE, LOAN_STEP, RAIL_RENT, RIAD_PREMIUM, SHUFA_MARKUP, boardOf} from '../engine/data';
 import {canBuild, canGhedr, canMort, canRiad, canSell, canShufa, canUnmort, chrikaCandidates, interestOn, jailFine, netWorth, rentFor, riadCost, rideTargets} from '../engine/engine';
 import type {Game} from '../engine/types';
@@ -55,13 +55,14 @@ export function openSideTo(tab?: string) {
 export function GameBar() {
   useRefresh();
   const G = playingGame();
+  const dc = inDiscord();
   return (
     <>
       <span className="mini-flag"><svg viewBox="-1 -1 2 2"><path d="M0,-0.95L0.56,0.77L-0.9,-0.29H0.9L-0.56,0.77Z" fill="none" stroke="#006233" strokeWidth=".13" strokeLinejoin="miter" /></svg></span>
       <div className="wm" style={{fontSize: 16}}>MOROPOLY</div>
       <span className="muted" id="roundMeta">{G ? t('meta.round', {n: G.round, of: G.settings.rounds ? t('meta.of', {m: G.settings.rounds}) : '', a: fmt(G.daret)}) : ''}</span>
       <div className="sp" />
-      {G?.code && <span className="chipcode" id="codeChip" dir="ltr">{t('chip.game', {c: G.code.toUpperCase()})}</span>}
+      {dc ? <span className="dc-badge">Discord</span> : G?.code && <span className="chipcode" id="codeChip" dir="ltr">{t('chip.game', {c: G.code.toUpperCase()})}</span>}
       <LangSwitch />
       {G && (
         <button
@@ -74,7 +75,7 @@ export function GameBar() {
       )}
       {G && app.MODE !== 'local' && seatedIn(G) && !G.over && <button className="btn ghost sm" id="mySeatBtn" onClick={openSeat}>{t('btn.mySeat')}</button>}
       {G && <button className="btn ghost sm" id="viewBtn" onClick={() => { toggleView(); refresh(); }}>{t(tableView() ? 'btn.viewFlat' : 'btn.viewTable')}</button>}
-      <button className="btn ghost sm" id="leaveBtn" onClick={goHome}>{t('btn.leave')}</button>
+      {!dc && <button className="btn ghost sm" id="leaveBtn" onClick={goHome}>{t('btn.leave')}</button>}
     </>
   );
 }

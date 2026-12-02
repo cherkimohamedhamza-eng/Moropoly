@@ -6,7 +6,7 @@ import {apply} from '../engine/engine';
 import type {Game} from '../engine/types';
 import {animMs, botDelay} from './pace';
 import type {ClientMsg, TableSummary} from './protocol';
-import {addBot, cleanSettings, handleRequest, lobbyJoin, newLobby, removeSeat, startGame, timeUp, timerStamp, toggleBot, type Lobby, type Table} from './table';
+import {addBot, cleanSettings, handleRequest, lobbyJoin, newLobby, rematchLobby, removeSeat, startGame, timeUp, timerStamp, toggleBot, type Lobby, type Table} from './table';
 
 /** everything the server keeps for a table */
 export interface RoomData {
@@ -83,6 +83,11 @@ export class Room {
       return false;
     }
     if (m.op === 'bot') return toggleBot(G as Game, +m.seat);
+    if (m.op === 'rematch') {
+      const L = rematchLobby(G as Game, now); if (!L) return false;
+      d.G = L; d.busyUntil = 0; d.botAt = null; d.seenSeq = 0;
+      return true;
+    }
     return false;
   }
 

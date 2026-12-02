@@ -546,3 +546,14 @@ S('gd.chrika.ex','You and Salma share Marrakech. Once Round 8 hits (or 75% of ti
 S('gd.chrika.w','The Chrika button in your turn or in the Credit & Chrika tab.','Le bouton Chrika pendant votre tour ou dans l’onglet Crédit & Chrika.','زر الشركة في دورك أو في تبويب الكريدي والشركة.');
 S('tip.chrika','{p}, you and {o} together own all of {g}! Open Chrika to partner up, unlock building and split outsider rent.','{p}, vous et {o} possédez toute la ville de {g} ! Ouvrez Chrika pour vous associer, construire et partager le loyer.','{p}، أنت و{o} تملكان مدينة {g} كاملة! افتح الشركة لتتشاركا البناء وتتقاسما الكراء.');
 S('tip.ghedrOpen','L’Ghedr is unlocked! Any Chrika partner can now gamble on a 7+ escape roll for 70% cash — or get busted and lose the entire city to their partner.','L’Ghedr est débloqué ! Un partenaire de Chrika peut tenter un lancer 7+ pour 70 % cash — ou se faire prendre et perdre toute la ville au profit de son partenaire.','الغدر مفتوح الآن! يمكن لأي شريك المخاطرة برمية 7+ للحصول على 70% نقدًا — أو يُقبض عليه ويخسر المدينة كاملة لصالح شريكه.');
+/* Discord Activity & Rematch */
+S('btn.rematch','Play again (Rematch)','Rejouer (Revanche)','العب مجددًا (إعادة)');
+S('dc.connecting','Connecting to Discord table…','Connexion à la table Discord…','جارٍ الاتصال بطاولة Discord…');
+S('dc.connectHint','Joining your voice channel’s Moropoly table automatically.','Connexion automatique à la table Moropoly de votre salon.','جارٍ الانضمام تلقائيًا إلى طاولة موروبولي في قناتك.');
+S('dc.lobbyTitle','Discord Voice Table','Table vocale Discord','طاولة Discord الصوتية');
+S('dc.lobbyDesc','Everyone in this Discord channel can click Join Activity to sit right down — no room code needed.','Tous les membres de ce salon Discord peuvent cliquer sur Rejoindre l’activité pour s’asseoir — aucun code requis.','يمكن للجميع في هذه القناة الضغط على الانضمام للنشاط للجلوس فورًا — بلا حاجة لرمز.');
+S('dc.inviteBtn','Invite friends','Inviter des amis','دعوة الأصدقاء');
+S('dc.waitRematch','Waiting for the host to start a rematch…','En attente de l’hôte pour relancer une partie…','في انتظار المضيف لبدء مباراة جديدة…');
+S('dc.pipYourTurn','YOUR TURN!','À VOTRE TOUR !','دورك الآن!');
+S('dc.pipTurn','{p}’s turn','Tour de {p}','دور {p}');
+S('dc.pipOver','Match finished','Partie terminée','انتهت المباراة');

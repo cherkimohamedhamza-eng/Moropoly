@@ -1,6 +1,6 @@
 // Hosting and joining online games.
 import {commit, hostHandle, lobbyJoin} from './authority';
-import {app, ensureCid, myName} from './state';
+import {app, ensureCid, inDiscord, myName} from './state';
 import {TOKENS} from '../engine/data';
 import {log} from '../engine/engine';
 import {clone, rid} from '../engine/util';
@@ -19,8 +19,13 @@ import {refresh} from '../react/store';
    ============================================================ */
 const netErr=e=>{const k=e&&e.type; return t(k==='crypto'?'note.secure':k==='relay'?'conn.noRelay':k==='lib'?'err.lib':k==='unavailable-id'?'err.inUse':k==='browser-incompatible'?'err.browser':'err.conn');};
 /* ---------- on the game server ---------- */
-// the table is lost (deleted after the game, or never existed): back to the home page
-const lostTable=code=>e=>{if(app.NET.code!==code) return; toast(e&&e.type==='noGame'?t('toast.noGame',{c:code.toUpperCase()}):netErr(e)); goHome();};
+// the table is lost (deleted after the game, or never existed): back to the home page (or reopen in Discord)
+const lostTable=code=>e=>{
+  if(app.NET.code!==code) return;
+  if(inDiscord()&&e&&e.type==='noGame'){joinOrHostDiscord(code); return;}
+  toast(e&&e.type==='noGame'?t('toast.noGame',{c:code.toUpperCase()}):netErr(e));
+  goHome();
+};
 function serverEvents(T){T.onRejected=of=>{if(of==='move') toast(t('toast.noMove')); else if(of==='join'&&seatedIn(app.V)) toast(t('toast.taken'));};}
 async function hostOnServer(){
   const name=myName()||`${t('lbl.player')} 1`;
@@ -34,17 +39,39 @@ async function hostOnServer(){
     catch(e){if(app.NET.T!==T) return; if(e&&e.type==='exists') continue; toast(netErr(e)); goHome(); return;}
     if(app.NET.T!==T) return;
     T.onFatal=lostTable(code); rememberGame(code);
-    try{history.replaceState(null,'','#'+code);}catch(e){}
+    if(!inDiscord()){try{history.replaceState(null,'','#'+code);}catch(e){}}
     return;
   }
   toast(t('err.conn')); goHome();
 }
 function joinOnServer(T,code){
   app.MODE='online'; app.G=null; app.V=null; app.NET.T=T; app.NET.code=code; serverEvents(T);
-  try{history.replaceState(null,'','#'+code);}catch(e){}
+  if(!inDiscord()){try{history.replaceState(null,'','#'+code);}catch(e){}}
   showConnecting(code,'conn.joining','conn.serverHint'); watchConnecting(T,code);
-  T.welcomed=()=>rememberGame(code);
+  T.welcomed=()=>{if(!inDiscord()) rememberGame(code);};
   T.join(code,d=>onState(d),lostTable(code));
+}
+/** Race-free Discord Activity table entry: joins the channel's table if it already exists, otherwise opens it as host. */
+export async function joinOrHostDiscord(code){
+  ensureCid(); teardownNet();
+  const T0=newTransport();
+  if(!T0.ready()){toast(t('note.secure')); return;}
+  const name=myName()||`${t('lbl.player')} 1`;
+  app.lobbyDraft={name,token:0};
+  app.MODE='online'; app.G=null; app.V=null; app.NET.code=code;
+  showConnecting(code,'dc.connecting','dc.connectHint');
+  let exists=false;
+  try{const r=await fetch(`/api/games/${encodeURIComponent(code)}`,{cache:'no-store'}); exists=r.ok;}catch(e){}
+  if(exists){joinOnServer(T0,code); return;}
+  app.NET.T=T0; serverEvents(T0); watchConnecting(T0,code);
+  try{await T0.create(code,{name,token:0},d=>onState(d));}
+  catch(e){
+    if(app.NET.T!==T0) return;
+    if(e&&e.type==='exists'){teardownNet(); joinOnServer(newTransport(),code); return;}
+    toast(netErr(e)); return;
+  }
+  if(app.NET.T!==T0) return;
+  T0.onFatal=lostTable(code);
 }
 /* ---------- hosting from this browser (inside Claude) ---------- */
 export async function hostGame(){

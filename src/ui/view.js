@@ -1,6 +1,6 @@
 // Screens, the installable app, and turning each new game state into what is on screen.
 import {commit, sendIntent} from '../app/authority';
-import {app, inClaude, myName} from '../app/state';
+import {app, inClaude, inDiscord, myName} from '../app/state';
 import {botDecide} from '../engine/bots';
 import {TOKENS} from '../engine/data';
 import {startCash} from '../engine/engine';
@@ -24,7 +24,7 @@ async function keepAwake(on){try{if(on&&'wakeLock' in navigator&&!wakeLock&&docu
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(!$('game').hidden||(!$('lobby').hidden&&app.MODE==='host'))) keepAwake(true);});
 let deferredPrompt=null;
 export function initPWA(){
-  if(inClaude()) return;
+  if(inClaude()||inDiscord()) return;
   if(import.meta.env.PROD&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')) navigator.serviceWorker.register('sw.js').catch(()=>{});
   const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
   if(standalone) return;

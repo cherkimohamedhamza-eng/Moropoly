@@ -11,12 +11,18 @@ const apiURL=code=>`${BASE}/api/games/${encodeURIComponent(code)}`;
 const wsURL=code=>apiURL(code).replace(/^http/,'ws')+'/ws';
 const PING_EVERY=25000, DEAD_AFTER=70000;
 
+let sessionSecret=null, memSecret=null;
+/** Overrides the seat secret for the current session (e.g. verified Discord HMAC identity). */
+export function setSessionSecret(s){if(typeof s==='string'&&s.length>=16&&s.length<=200) sessionSecret=s;}
+
 /** a random secret that identifies this device to the server; it is never shown to other players */
 export function deviceSecret(){
-  let s=lsGet('moropoly.secret');
+  if(sessionSecret) return sessionSecret;
+  let s=lsGet('moropoly.secret')||memSecret;
   if(typeof s!=='string'||s.length<20){
     const b=crypto.getRandomValues(new Uint8Array(24));
     s=btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    memSecret=s;
     lsSet('moropoly.secret',s);
   }
   return s;

@@ -3,6 +3,7 @@
 import type {ComponentType} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Board} from './Board';
+import {DiscordPip} from './DiscordPip';
 import {Banner, GameBar, SideTabs, TurnCard} from './GamePanel';
 import {HomeScreen} from './HomeScreen';
 import {LobbyScreen} from './LobbyScreen';
@@ -22,6 +23,7 @@ const SCREENS: [string, ComponentType][] = [
   ['bannerSlot', Banner],
   ['windows', Windows],
   ['dock', MusicDock],
+  ['discordPip', DiscordPip],
 ];
 
 export function mountScreens() {

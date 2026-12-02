@@ -6,7 +6,7 @@ import {clone} from '../engine/util';
 import {t} from '../i18n/core';
 import {trackLocalEnd} from '../lib/analytics';
 import {lsGet, lsSet} from '../lib/storage';
-import {addBot, handleRequest, lobbyJoin as lobbyJoinT, playJoin as playJoinT, removeSeat, startGame, timeUp, timerStamp, toggleBot} from '../online/table';
+import {addBot, handleRequest, lobbyJoin as lobbyJoinT, playJoin as playJoinT, rematchLobby, removeSeat, startGame, timeUp, timerStamp, toggleBot} from '../online/table';
 import {toast} from '../ui/dom';
 import {onState} from '../ui/view';
 
@@ -101,5 +101,6 @@ export function hostAct(o){
   else if(o.op==='addBot') ok=addBot(G);
   else if(o.op==='start'){const g=startGame(G); if(g){app.G=g; ok=true;}}
   else if(o.op==='bot') ok=toggleBot(G,o.seat);
+  else if(o.op==='rematch'){const l=rematchLobby(G,Date.now()); if(l){app.G=l; ok=true;}}
   if(ok) commit();
 }
