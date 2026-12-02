@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d10">
+  <title>Privacy Policy — Moropoly</title>
+  <link rel="icon" type="image/png" href="/icons/favicon.png">
+  <style>
+    :root {
+      --bg: #0b110e;
+      --card: #121c17;
+      --border: rgba(227, 179, 74, 0.22);
+      --gold: #e3b34a;
+      --text: #eef3f0;
+      --muted: #a6b7ae;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 0%, #143624 0%, var(--bg) 55%);
+      color: var(--text);
+      line-height: 1.65;
+      padding: 32px 16px 64px;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 36px 32px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .brand {
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      font-size: 16px;
+      color: var(--gold);
+      text-decoration: none;
+    }
+    .nav { display: flex; gap: 16px; font-size: 14px; }
+    .nav a { color: var(--muted); text-decoration: none; }
+    .nav a:hover { color: var(--text); }
+    h1 { margin: 0 0 6px; font-size: 28px; letter-spacing: -0.01em; }
+    .meta { color: var(--muted); font-size: 13.5px; margin-bottom: 28px; }
+    h2 { margin: 28px 0 8px; font-size: 18px; color: var(--gold); }
+    p, li { color: #d8e2dc; font-size: 15px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    a { color: var(--gold); }
+    @media (max-width: 600px) {
+      main { padding: 24px 18px; }
+      h1 { font-size: 23px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top">
+      <a class="brand" href="/">MOROPOLY</a>
+      <nav class="nav">
+        <a href="/">Play Moropoly</a>
+        <a href="/terms">Terms of Service</a>
+      </nav>
+    </div>
+
+    <h1>Privacy Policy</h1>
+    <div class="meta">Effective Date: December 2, 2026 · Applies to moropoly.win and the Moropoly Discord Activity</div>
+
+    <p>Moropoly is designed to collect the minimum information needed to run multiplayer board games. We do not use advertising trackers, third-party analytics SDKs, or tracking cookies, and we never sell or share user data.</p>
+
+    <h2>1. Information We Process</h2>
+    <ul>
+      <li><strong>Discord Activity Data (<code>identify</code> scope only):</strong> When you launch Moropoly inside Discord, we request Discord’s <code>identify</code> permission to read your Discord user ID and display name (<code>global_name</code> or <code>username</code>). Your display name is shown to other players at your table. Your Discord user ID is passed through a one-way cryptographic hash (HMAC-SHA256) to keep your seat consistent if you reconnect or switch devices; we do <strong>not</strong> store your Discord OAuth access token, email address, messages, or server list.</li>
+      <li><strong>Multiplayer Table State:</strong> While an online match is active, the game server stores the current board state, chosen display names, selected tokens, and moves inside a temporary Cloudflare Durable Object room so players stay synchronized.</li>
+      <li><strong>Local Browser Storage:</strong> On the web, Moropoly saves your preferred language, display name, UI settings, a random device seat secret, and your local vs-bot game state in your browser’s <code>localStorage</code>. This data stays on your device.</li>
+      <li><strong>Anonymous Aggregate Counters:</strong> Our server maintains simple anonymous daily counters (total visits, games started/finished, board mode, language, and mobile/desktop counts). These counters contain no personal identifiers, no IP addresses, and no player names.</li>
+    </ul>
+
+    <h2>2. Data Retention &amp; Automatic Deletion</h2>
+    <ul>
+      <li>Finished online game rooms are automatically and permanently deleted <strong>24 hours</strong> after the match ends.</li>
+      <li>Unfinished or abandoned online game rooms are automatically and permanently deleted after <strong>30 days</strong> of inactivity.</li>
+      <li>Discord OAuth tokens are exchanged in memory and immediately discarded; they are never written to disk or database storage.</li>
+    </ul>
+
+    <h2>3. Infrastructure &amp; Sub-Processors</h2>
+    <p>Moropoly is hosted on <strong>Cloudflare Workers &amp; Durable Objects</strong> (Cloudflare, Inc.). Standard network metadata (such as IP addresses in transient edge routing) is processed by Cloudflare to deliver the website and protect against abuse in accordance with Cloudflare’s privacy policy.</p>
+
+    <h2>4. Children’s Privacy</h2>
+    <p>Moropoly does not knowingly collect personal information from children under the minimum age required to use Discord or online services in their country.</p>
+
+    <h2>5. Your Rights &amp; Data Deletion</h2>
+    <p>Because Moropoly stores no persistent user accounts or Discord tokens, clearing your browser’s site storage removes all local data, and temporary online rooms expire automatically. If you have questions or would like to request early deletion of an active game room, contact us via <a href="https://github.com/cherkimohamedhamza-eng/Moropoly" rel="noopener noreferrer">github.com/cherkimohamedhamza-eng/Moropoly</a>.</p>
+
+    <h2>6. Updates to This Policy</h2>
+    <p>We may update this Privacy Policy as features evolve. Any updates will be posted on this page with an updated effective date.</p>
+  </main>
+</body>
+</html>
