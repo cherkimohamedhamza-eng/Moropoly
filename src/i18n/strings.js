@@ -78,7 +78,7 @@ S('b.goLat','AL INṬILĀQ','AL INṬILĀQ',''); S('b.goTiny','Collect 2,000 DH'
 S('b.jailLat','3OKACHA','3OKACHA',''); S('b.jailTiny','Ziyara · just visiting','Ziyara · simple visite','زيارة فقط');
 S('b.parkLat','QAHWA','QAHWA',''); S('b.parkTiny','Daret pot','Cagnotte Daret','صندوق الدارت');
 S('b.gojailLat','GO TO 3OKACHA','ALLEZ À 3OKACHA',''); S('b.gojailTiny','No salary','Pas de salaire','بدون راتب');
-S('b.mektoub','Mektoub','Mektoub',''); S('b.baraka','Baraka','Baraka','');
+S('b.mektoub','Mektoub','Mektoub','مكتوب'); S('b.baraka','Baraka','Baraka','بركة');
 S('b.pay','Pay {n}','Payez {n}','ادفع {n}');
 S('ev.double',' Double!',' Double !',' دوبل!');
 S('ev.draws','{p} draws {deckN}','{p} tire {deckN}','{p} يسحب {deckN}');

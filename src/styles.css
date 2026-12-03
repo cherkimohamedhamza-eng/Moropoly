@@ -887,7 +887,10 @@ html[lang="ar"] .hero h1,html[lang="ar"] .sh-head h1,html[lang="ar"] .sh-eyebrow
 html[lang="ar"] .hero h1,html[lang="ar"] .sh-head h1{line-height:1.25;font-weight:700}
 html[lang="ar"] body{font-size:14.5px}
 html[lang="ar"] .corner .lat:empty,html[lang="ar"] .cell .nm:empty{display:none}
-html[lang="ar"] .cell .nm{font-family:var(--f-ar);font-size:1.25cqi}
+html[lang="ar"] .cell .nm{font-family:var(--f-ar);font-size:1.16cqi;line-height:1.12;max-width:100%;overflow-wrap:break-word}
+html[lang="ar"] .s-l .nm,html[lang="ar"] .s-r .nm{font-size:1.02cqi;overflow-wrap:break-word}
+html[lang="ar"] .board.grand .cell .nm{font-size:.94cqi;line-height:1.06}
+html[lang="ar"] .board.grand .s-l .nm,html[lang="ar"] .board.grand .s-r .nm{font-size:.84cqi}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 /* ---------- house rules guide ---------- */
