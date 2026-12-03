@@ -1,8 +1,8 @@
 // The engine must play exactly like the original single-file game did. tests/parity/legacy-games.json
 // holds a fingerprint of the game after every move the original code made (see make-fixtures.mjs);
 // here the current engine plays the same seeded games and every fingerprint has to match.
-// The one deliberate rule change since the original, the premium on the "Riad now" shortcut
-// (RIAD_PREMIUM in data.ts), is switched off for the replay, so everything else is still checked.
+// Deliberate rule changes/bugfixes since the original (RIAD_PREMIUM and TRADE_KEEPS_ROLL in data.ts)
+// are switched off for the replay, so everything else is still checked move by move.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { actorOf, apply, freshGame } from '../src/engine/engine';
 import { botDecide } from '../src/engine/bots';
@@ -10,7 +10,11 @@ import { SP } from '../src/engine/data';
 import { GAMES, playGame } from './parity/play.js';
 import recorded from './parity/legacy-games.json';
 
-vi.mock('../src/engine/data', async importOriginal => ({ ...(await importOriginal<typeof import('../src/engine/data')>()), RIAD_PREMIUM: 0 }));
+vi.mock('../src/engine/data', async importOriginal => ({
+  ...(await importOriginal<typeof import('../src/engine/data')>()),
+  RIAD_PREMIUM: 0,
+  TRADE_KEEPS_ROLL: false,
+}));
 
 const realRandom = Math.random;
 afterEach(() => { Math.random = realRandom; });

@@ -194,6 +194,7 @@ export const FAIR_STEP: Record<number, number>={2:300,3:300,4:300,5:350,6:400,7:
 /** the choices the house rules offer for the starting money, the Al Inṭilāq salary and the 3okacha fine */
 export const CASH_CHOICES=[10000,15000,20000,30000], SALARY_CHOICES=[1000,2000,3000,4000], FINE_CHOICES=[250,500,1000];
 export const RIAD_PREMIUM=0.5; // the extra share paid for building a riad in one go ("Riad now"), on top of the missing dars
+export const TRADE_KEEPS_ROLL=true; // replying to a trade offered before rolling keeps phase='roll' instead of skipping the roll
 export const TOKENS: Token[]=['Red petit taxi','Blue petit taxi','Al Boraq','Camel','Koutoubia','Berrad teapot','Ferry','Post scooter','Courier scooter','Fishing boat','Hassan Tower'].map((n,k)=>({name:n,img:`assets/tok-${k}.webp`,set:`assets/tok-${k}-96.webp 96w, assets/tok-${k}-192.webp 192w, assets/tok-${k}.webp 288w`,piece:`assets/piece-${k}.webp`,pieceSet:[80,112,160,224].map(w=>`assets/piece-${k}-${w}.webp ${w}w`).join(', ')+`, assets/piece-${k}.webp 320w`,g:['🚕','🚙','🚄','🐪','🕌','🫖','⛴️','🛵','📦','🚤','🗼'][k]}));
 export const COLORS=['#e5484d','#3e9be0','#c9cfd8','#e3b34a','#17a862','#9b7bf0','#f07fb0','#2fc2c2'];
 export const BOT_NAMES=['Salma','Youssef','Imane','Karim','Nadia','Omar','Zineb','Mehdi','Hiba','Anas'];

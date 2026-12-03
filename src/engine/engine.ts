@@ -2,7 +2,7 @@
    ENGINE (pure on G; runs on the authority only)
    ============================================================ */
 import {BARAKA, MEKTOUB} from './cards';
-import {COLORS, FAIR_STEP, GHEDR_BAIL_MULT, GHEDR_REVENGE, GHEDR_TARGET, GHEDR_UNLOCK_ROUND, GROUPS, JAIL_FINE, LOAN_MAX, LOAN_RATE, LOAN_STEP, RAIL_RENT, BILL_DAR, BILL_RIAD, RAIL_SIDE, RIAD_PREMIUM, SALARY, SHUFA_FROM, SHUFA_MARKUP, START_CASH, boardOf} from './data';
+import {COLORS, FAIR_STEP, GHEDR_BAIL_MULT, GHEDR_REVENGE, GHEDR_TARGET, GHEDR_UNLOCK_ROUND, GROUPS, JAIL_FINE, LOAN_MAX, LOAN_RATE, LOAN_STEP, RAIL_RENT, BILL_DAR, BILL_RIAD, RAIL_SIDE, RIAD_PREMIUM, SALARY, SHUFA_FROM, SHUFA_MARKUP, START_CASH, TRADE_KEEPS_ROLL, boardOf} from './data';
 import {alive, chrikaExitSplit, chrikaOf, chrikaValue, ghedrProgress, groupIdx, hasCityRights, houseCost, isOwnable, ownedBy, ownsDoubleRent, ownsGroup, priceOf, range, rid, rnd6, shuffle, unmortCost, unownedCount} from './util';
 import type {Action, Anim, Deck, Game, GroupId, Payee, Player, Seat, Settings} from './types';
 
@@ -403,13 +403,14 @@ function applyCore(G: Game,seat: number,a: Action){
       log(G,'offer',{p:p.name,o:b.name}); return true;}
     case 'tradeReply':{
       const t=G.trade; if(!t||t.to!==seat) return false;
+      const wasRoll=G.phase==='roll';
       if(a.accept){
         const A1=G.players[t.from],B1=G.players[t.to];
         const ok=t.give.every(i=>G.props[i].owner===A1.id)&&t.get.every(i=>G.props[i].owner===B1.id)&&t.cashGive<=Math.max(0,A1.cash)&&t.cashGet<=Math.max(0,B1.cash);
         if(ok){t.give.forEach(i=>G.props[i].owner=B1.id); t.get.forEach(i=>G.props[i].owner=A1.id); A1.cash+=t.cashGet-t.cashGive; B1.cash+=t.cashGive-t.cashGet; log(G,'deal',{p:A1.name,o:B1.name}); A(G,{k:'fx',f:'deal',pid:A1.id,to:B1.id});}
         else log(G,'tradeVoid');
       } else log(G,'refuse',{p:p.name});
-      G.trade=null; settle(G); return true;}
+      G.trade=null; if(!(wasRoll&&TRADE_KEEPS_ROLL)) settle(G); return true;}
     case 'drafting':{ // only matters to the turn timer, so only with one
       if(a.on){if(!G.settings.timer||!isCur||!free||G.pending||G.drafting===seat) return false; G.drafting=seat; return true;}
       if(G.drafting!==seat) return false; delete G.drafting; return true;}

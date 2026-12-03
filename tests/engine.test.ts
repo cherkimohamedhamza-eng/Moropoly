@@ -957,3 +957,27 @@ describe('Chrika & L’Ghedr', () => {
     expect(G.props[4]).toMatchObject({ owner: 1, houses: 0 });
   });
 });
+
+describe('trading before rolling', () => {
+  it('keeps phase on roll when a trade is accepted or declined before the player rolls', () => {
+    const G = game();
+    own(G, 0, 1);
+    own(G, 1, 3);
+    expect(G.phase).toBe('roll');
+
+    // Declined pre-roll trade must not skip the roll
+    expect(apply(G, 0, { t: 'trade', to: 1, give: [1], get: [3], cashGive: 0, cashGet: 0 })).toBe(true);
+    expect(apply(G, 1, { t: 'tradeReply', accept: false })).toBe(true);
+    expect(G.phase).toBe('roll');
+
+    // Accepted pre-roll trade must also keep phase === 'roll'
+    expect(apply(G, 0, { t: 'trade', to: 1, give: [1], get: [3], cashGive: 100, cashGet: 0 })).toBe(true);
+    expect(apply(G, 1, { t: 'tradeReply', accept: true })).toBe(true);
+    expect(G.phase).toBe('roll');
+    expect(G.props[1].owner).toBe(1);
+    expect(G.props[3].owner).toBe(0);
+
+    // Player can still roll normally
+    expect(apply(G, 0, { t: 'roll' })).toBe(true);
+  });
+});
