@@ -338,6 +338,7 @@ S('toast.taken','That token is taken.','Ce pion est déjà pris.','هذه الق
 S('banner.paused','Can’t reach the host, so the game is paused. It reconnects on its own when the host’s game is open again.','Impossible de joindre l’hôte : la partie est en pause. Elle se reconnecte toute seule quand l’hôte rouvre la partie.','تعذّر الوصول إلى المضيف، فاللعبة متوقفة مؤقتًا. ستعود تلقائيًا عندما يفتح المضيف اللعبة من جديد.');
 S('meta.round','Round {n}{of} · Daret {a}','Tour {n}{of} · Daret {a}','الجولة {n}{of} · الدارت {a}'); S('meta.of',' of {m}',' sur {m}',' من {m}');
 S('btn.leave','Leave','Quitter','غادر'); S('btn.viewTable','Table view','Vue table','عرض الطاولة'); S('btn.viewFlat','Flat view','Vue à plat','عرض مسطّح');
+S('btn.zoomIn','Zoom in','Zoomer','تكبير'); S('btn.zoomOut','Whole board','Plateau entier','اللوحة كاملة');
 S('btn.hideSide','Expand board','Agrandir','تكبير اللوحة'); S('btn.showSide','Show panel','Afficher panneau','إظهار اللوحة الجانبية');
 /* pwa */
 S('pwa.installed','Moropoly is on your home screen.','Moropoly est sur votre écran d’accueil.','موروبولي الآن على شاشتك الرئيسية.'); S('pwa.title','Install Moropoly','Installer Moropoly','ثبّت موروبولي');
@@ -396,6 +397,8 @@ S("gd.pause.ex","The timer bar turns grey with ⏸ while you write; it starts ag
 S("gd.pause.w","The Tbadel button in your turn.","Le bouton Tbadel pendant votre tour.","زر التبادل في دورك.");
 /* one-time house rule tips */
 S("tip.lab","New at this table","Nouveau à cette table","جديد في هذه الطاولة");
+S('tip.labZoom','On a small screen','Sur petit écran','على الشاشة الصغيرة');
+S('tip.zoom','Street names too small to read? Zoom in on the board, then drag it with a finger to look around. The view follows your token on your turn.','Noms de rues trop petits ? Zoomez sur le plateau, puis faites-le glisser du doigt. La vue suit votre pion à votre tour.','أسماء الشوارع صغيرة؟ كبّر اللوحة ثم حرّكها بإصبعك لترى بقيتها. تتبع الصورة قطعتك في دورك.');
 S("tip.ok","Got it","Compris","فهمت");
 S("tip.more","Tell me more","En savoir plus","المزيد");
 S("tip.pause","Your turn timer has stopped while you write this offer, for up to two minutes. It starts again when you send or close it.","Votre minuteur est arrêté pendant que vous rédigez cette offre, jusqu’à deux minutes. Il repart quand vous l’envoyez ou la fermez.","توقف مؤقت دورك وأنت تكتب هذا العرض، حتى دقيقتين. ويعود حين ترسله أو تغلقه.");

@@ -43,6 +43,8 @@ export function setDice(d,anim,speed=1){
 export function cellBox(i){const c=$('c'+i); if(!c) return {x:0,y:0,w:0,h:0}; return {x:c.offsetLeft+c.offsetWidth/2,y:c.offsetTop+c.offsetHeight/2,w:c.offsetWidth,h:c.offsetHeight};}
 /** the flat board on a computer: stretched to fill the space beside the panel (styles.css, "WIDE BOARD") */
 const wideBoard=b=>innerWidth>1000&&!b.closest('.board-box.table');
+/** the squares show their names: on the wide board, and zoomed in on a phone (ui/zoom.js) */
+const named=b=>wideBoard(b)||!!b.closest('.board-wrap.zoomed');
 export function pawnSize(){const b=$('board'); if(!b) return 30; const w=wideBoard(b)?Math.min(b.offsetWidth,b.offsetHeight*1.12):b.offsetWidth, g=app.V?.settings?.board==='grand'; return w*(w<480?(g?0.048:0.06):(g?0.039:0.047));}
 export function syncDpos(){app.dpos={}; if(app.V&&app.V.players) app.V.players.forEach(p=>app.dpos[p.id]=p.pos);}
 /* Where a pawn stands. Pieces are standing figures on a round base as wide as the pawn's box, so pieces sharing a
@@ -60,13 +62,13 @@ export function slotXY(pid,pos){
   return {x:cx-s/2,y:cy-s/2,k,row};
 }
 /** how far from the middle of square `pos` its pawns stand, `wide` being how much room they take across. They stand a
-    little low, as the figures rise above their bases; on the wide board they stand on the picture, not on the name. */
+    little low, as the figures rise above their bases; where the squares show names they stand on the picture instead. */
 function standAt(pos,b,wide){
   const el=$('board'), n=boardOf(app.V).side, side=Math.floor(pos/n);
-  if(!el||!wideBoard(el)||pos%n===0) return [0,b.h*.08];
+  if(!el||!named(el)||pos%n===0) return [0,b.h*.08];
   if(side===0) return [0,-b.h*.12];                // bottom row: the name is under the picture
   if(side===2) return [0,b.h*.36];                 // top row: the name is above it
-  const room=Math.max(0,Math.min(b.w*.2,(b.w-wide)/2)); return [side===1?room:-room,b.h*.08];
+  const room=Math.max(0,Math.min(b.w*(wideBoard(el)?.2:.26),(b.w-wide)/2)); return [side===1?room:-room,b.h*.08];
 }
 let watched=null;
 /** puts every pawn on its square (the pawns themselves are drawn by React, src/react/Board.tsx) */

@@ -3,6 +3,7 @@
 import type {ComponentType} from 'react';
 import {createRoot} from 'react-dom/client';
 import {Board} from './Board';
+import {BoardZoom} from './BoardZoom';
 import {DiscordPip} from './DiscordPip';
 import {Banner, GameBar, SideTabs, TurnCard} from './GamePanel';
 import {HomeScreen} from './HomeScreen';
@@ -18,6 +19,7 @@ const SCREENS: [string, ComponentType][] = [
   // the game screen
   ['gameBar', GameBar],
   ['board', Board],
+  ['zoomUi', BoardZoom],
   ['turnCard', TurnCard],
   ['sideTabs', SideTabs],
   ['bannerSlot', Banner],

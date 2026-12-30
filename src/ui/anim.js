@@ -10,6 +10,7 @@ import {sfx} from './music';
 import {iControl} from './render';
 import {refresh} from '../react/store';
 import {speed} from './view';
+import {dots, follow, stageShift, zoomed} from './zoom';
 
 /* ---------- animations ---------- */
 export async function runAnim(a){
@@ -24,6 +25,7 @@ export async function runAnim(a){
       for(let s=1;s<=a.steps;s++){
         const from=slotXY(a.pid,app.dpos[a.pid]); app.dpos[a.pid]=(a.from+s)%B.size; const to=slotXY(a.pid,app.dpos[a.pid]);
         const dur=rm?0:Math.max(70,190*sp), hop=pawnSize()*0.9; sfx('step');
+        if(iControl(a.pid)) follow(app.dpos[a.pid],dur,s===1); dots();
         if(dur){await el.animate([{transform:`translate(${from.x}px,${from.y}px) scale(1)`,translate:'0px 0px'},{transform:`translate(${(from.x+to.x)/2}px,${(from.y+to.y)/2}px) scale(1.18)`,translate:`0px ${-hop}px`,offset:.5},{transform:`translate(${to.x}px,${to.y}px) scale(1)`,translate:'0px 0px'}],{duration:dur,easing:'ease-in-out'}).finished;}
         el.style.transform=`translate(${to.x}px,${to.y}px)`;
       }
@@ -34,13 +36,14 @@ export async function runAnim(a){
       break;}
     case 'jump':{sfx('whoosh');
       const el=$('pw'+a.pid); const from=el?slotXY(a.pid,app.dpos[a.pid]):null; app.dpos[a.pid]=a.to; const to=slotXY(a.pid,a.to);
+      if(iControl(a.pid)) follow(a.to,rm?0:500,true); dots();
       if(el&&!rm){el.style.zIndex=9; await el.animate([{transform:`translate(${from.x}px,${from.y}px) scale(1)`,translate:'0px 0px'},{transform:`translate(${(from.x+to.x)/2}px,${(from.y+to.y)/2}px) scale(1.5)`,translate:`0px ${-pawnSize()*3}px`,offset:.5},{transform:`translate(${to.x}px,${to.y}px) scale(1)`,translate:'0px 0px'}],{duration:700*sp+200,easing:'ease-in-out'}).finished;}
       layoutPawns(); highlight(a.to);
       if(a.f==='jail') sfx('jail'); else if(B.rails.includes(a.to)) sfx('station');
       if(a.f==='jail'){jailBars(B.jail); await revealArt(B.spaces[B.gojail].art,t('fl.jail'),1300*sp,null,B.jail,sp);}
       break;}
     case 'card':{sfx('card'); setEvent(t('ev.draws',{p:pname(a.pid),deckN:t('deck.'+a.deck)})); {const tx=cardText(a.deck,a.id,a.text); await showFate(a.deck,tx,(rm?2500:Math.min(9000,4000+tx.length*40))*(sp<1?.75:1),app.dpos[a.pid],sp);} break;}
-    case 'turn':{setEvent(tl(['turn',{p:pname(a.pid)}])); if(app.MODE!=='local'&&iControl(a.pid)){sfx('myturn'); try{navigator.vibrate&&navigator.vibrate([60,40,60]);}catch(e){}} break;}
+    case 'turn':{setEvent(tl(['turn',{p:pname(a.pid)}])); if(iControl(a.pid)) follow(app.dpos[a.pid],450,true); if(app.MODE!=='local'&&iControl(a.pid)){sfx('myturn'); try{navigator.vibrate&&navigator.vibrate([60,40,60]);}catch(e){}} break;}
     case 'fx':{
       if(a.f==='deed'){sfx('deed'); const sq=B.spaces[a.idx]; await revealArt(sq.art||null,`${spN(a.idx,G)} · ${fmt(sq.price)}`,1300*sp,sq,a.idx,sp);}
       else if(a.f==='buy'){sfx('buy'); floatAt(a.pid,t('fl.sold'),'gold'); confettiAt(cellBox(a.idx)); await sleep(500*sp);}
@@ -73,8 +76,8 @@ function floatAt(pid,text,cls){
 function confettiAt(box,count){
   if(reduceMotion()) return;
   const b=$('board'); if(!b) return; const cv=document.createElement('canvas'); cv.className='confetti'; b.appendChild(cv);
-  const W=b.offsetWidth,H=b.offsetHeight,dpr=Math.min(2,devicePixelRatio||1); cv.width=W*dpr; cv.height=H*dpr; const x=cv.getContext('2d'); x.scale(dpr,dpr);
-  const cx=box?box.x:W/2, cy=box?box.y:H/2, n=count||70, cols=['#c1272d','#e8474d','#006233','#17a862','#f4f6f9','#c9cfd8','#e3b34a'];
+  const W=b.offsetWidth,H=b.offsetHeight,dpr=zoomed()?1:Math.min(2,devicePixelRatio||1), mid=stageShift(); cv.width=W*dpr; cv.height=H*dpr; const x=cv.getContext('2d'); x.scale(dpr,dpr);
+  const cx=box?box.x:W/2+mid.x, cy=box?box.y:H/2+mid.y, n=count||70, cols=['#c1272d','#e8474d','#006233','#17a862','#f4f6f9','#c9cfd8','#e3b34a'];
   const ps=range(n).map(()=>{const a=Math.random()*Math.PI*2,v=(box?3:6)+Math.random()*6; return {x:cx,y:cy,vx:Math.cos(a)*v,vy:Math.sin(a)*v-(box?4:6),r:Math.random()*6.28,vr:(Math.random()-.5)*.4,s:4+Math.random()*5,c:cols[Math.floor(Math.random()*cols.length)],star:Math.random()<.2};});
   let t=0; (function fr(){t++; x.clearRect(0,0,W,H); ps.forEach(p=>{p.vy+=.22; p.vx*=.99; p.x+=p.vx; p.y+=p.vy; p.r+=p.vr; x.save(); x.translate(p.x,p.y); x.rotate(p.r); x.fillStyle=p.c; x.globalAlpha=Math.max(0,1-t/90); if(p.star){x.font=`${p.s*2.4}px sans-serif`; x.fillText('★',0,0);} else x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2); x.restore();}); if(t<95) requestAnimationFrame(fr); else cv.remove();})();
 }
@@ -92,7 +95,7 @@ async function showHeistStamp(win,title,sub,sp=1){
    over on its way to the middle of the board and lands facing the players. `sp` scales how long that takes. */
 function card3d(cls,front,back,from,sp,attrs=''){
   const b=$('board'); let at='';
-  if(b&&from!=null&&from>=0){const c=cellBox(from); at=`--ox:${(c.x-b.clientWidth/2).toFixed(1)}px;--oy:${(c.y-b.clientHeight/2).toFixed(1)}px;`;}
+  if(b&&from!=null&&from>=0){const c=cellBox(from), mid=stageShift(); at=`--ox:${(c.x-b.clientWidth/2-mid.x).toFixed(1)}px;--oy:${(c.y-b.clientHeight/2-mid.y).toFixed(1)}px;`;}
   return `<div class="card3d ${cls}" style="${at}--ct:${(.85*sp).toFixed(2)}s" ${attrs}><i class="c3-shadow"></i><div class="c3-body"><i class="c3-edge"></i><i class="c3-edge"></i><i class="c3-edge"></i><div class="c3-back">${back}</div>${front}</div></div>`;
 }
 async function revealArt(src,cap,ms,s,from,sp=1){

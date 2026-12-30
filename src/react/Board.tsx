@@ -10,6 +10,7 @@ import type {Game} from '../engine/types';
 import {chrikaOf, isOwnable, range} from '../engine/util';
 import {fmt, num, spN, t} from '../i18n/core';
 import {openDeed} from '../ui/modals';
+import {zoomed} from '../ui/zoom';
 import {FeltControls, buildTurnState} from './GamePanel';
 import {useRefresh} from './store';
 
@@ -93,6 +94,7 @@ function Square({i, B, V, landed}: {i: number; B: BoardDef; V: Game; landed: boo
   const s = B.spaces[i], fx = app.boardFx;
   const pr = isOwnable(i, V) ? V.props[i] : null;
   const corner = i % B.side === 0;
+  const sizes = zoomed() ? '66px' : '(max-width: 520px) 10vw, 70px';
   let cls = 'cell';
   let body: ReactNode;
   if (corner) {
@@ -108,7 +110,7 @@ function Square({i, B, V, landed}: {i: number; B: BoardDef; V: Game; landed: boo
       const houses = fx.houses[i] ?? pr!.houses;
       inner = <>
         <div className="bar" style={{background: GROUPS[s.g].color}} id={'h' + i}><Houses n={houses} pop={fx.pop === i} /></div>
-        <div className="art"><img src={s.tile} srcSet={s.tileSet} sizes="(max-width: 520px) 10vw, 70px" alt="" loading="lazy" /></div>
+        <div className="art"><img src={s.tile} srcSet={s.tileSet} sizes={sizes} alt="" loading="lazy" /></div>
         <div className="body"><div className="nm">{spN(i, V)}</div><div className="pr">{num(s.price)}</div></div>
       </>;
     }
@@ -117,7 +119,7 @@ function Square({i, B, V, landed}: {i: number; B: BoardDef; V: Game; landed: boo
       const sub = s.t === 'rail' || s.t === 'util' ? num(s.price) : s.t === 'tax' ? t('b.pay', {n: num(s.amount)}) : '';
       inner = <>
         <div className="bar" style={{background: BAND[s.t]}} />
-        <div className="art"><img src={s.tile} srcSet={s.tileSet} sizes="(max-width: 520px) 10vw, 70px" alt="" loading="lazy" /></div>
+        <div className="art"><img src={s.tile} srcSet={s.tileSet} sizes={sizes} alt="" loading="lazy" /></div>
         <div className="body"><div className="nm">{label}</div>{sub && <div className="pr">{sub}</div>}</div>
       </>;
     }

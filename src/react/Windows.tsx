@@ -48,9 +48,11 @@ function openWindow(win: Win) {
   changed();
 }
 export function closeModal() {
+  const guide = current?.win.kind === 'guide';
   current = null;
   if (parked) { current = {...parked, min: true}; parked = null; changed(); autoModals(); return; }
   changed();
+  if (guide && !app.playing) checkTips(game(), null);      // the guide opens with the game: a tip that waited for it can show now
 }
 const shrink = () => { if (current) { current.min = true; changed(); } };
 const unshrink = () => { if (current) { current.min = false; changed(); } };

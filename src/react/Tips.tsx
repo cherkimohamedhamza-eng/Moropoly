@@ -5,10 +5,11 @@ import {canKick, canShufa, chrikaCandidates, partnerIn, rideTargets, sideBonus} 
 import type {Game} from '../engine/types';
 import {cityN, fmt, spN, t} from '../i18n/core';
 import {iControl} from '../ui/render';
+import {canZoom, setZoom, zoomed} from '../ui/zoom';
 import {guideRules, RuleCard} from './Guide';
 import {refresh} from './store';
 
-/** a tip on screen: its id, the rule it is about, its text */
+/** a tip on screen: its id, the rule it is about ('' for the board zoom, which is not a rule), its text */
 interface Tip { id: string; k: string; text: string; more: boolean }
 
 type Entry = [string, Record<string, unknown>];
@@ -36,6 +37,7 @@ function candidates(G: Game, win: string | null): Tip[] {
   if (s.timer && (win === 'trade' || win === 'chrika') && G.drafting != null && iControl(G.drafting))
     out.push({id: 'pause', k: 'pause', text: t('tip.pause'), more: false});
   if (win) return out;
+  if (canZoom() && !zoomed()) out.push({id: 'zoom', k: '', text: t('tip.zoom'), more: false});
   if (s.chrika && myTurn && G.players[cur].cash < 0 && !G.chrikaOffer && (G.chrikas || []).some(c => partnerIn(G, c.g, cur) >= 0))
     out.push({id: 'chrikaSell', k: 'chrika', text: t('tip.chrikaSell', {p: name(G, cur)}), more: true});
   if (s.chrika && myTurn && calm) {
@@ -79,7 +81,7 @@ export function checkTips(G: Game | null, win: string | null) {
   if (!G || G.over) { if (showing) hideTip(); return; }
   if (showing && shownIn !== G.gid) hideTip();
   if (showing) return;
-  const done = seen(), tip = candidates(G, win).find(x => !done.includes(x.id) && guideRules(G).some(r => r.k === x.k));
+  const done = seen(), tip = candidates(G, win).find(x => !done.includes(x.id) && (!x.k || guideRules(G).some(r => r.k === x.k)));
   if (!tip) return;
   markSeen(tip.id);
   showing = tip; shownIn = G.gid;
@@ -93,6 +95,21 @@ export function TipCard({G, more}: {G: Game | null; more: (k: string) => void}) 
   const tip = showing;
   if (!tip || !G || shownIn !== G.gid) return null;
   const r = guideRules(G).find(x => x.k === tip.k);
+  if (!tip.k) {
+    return (
+      <div className="tip" role="status" key={tip.id}>
+        <div className="tip-body">
+          <span className="g-lab">{t('tip.labZoom')}</span>
+          <p>{tip.text}</p>
+          <div className="tip-btns">
+            <button className="btn sm ghost" onClick={hideTip}>{t('tip.ok')}</button>
+            <button className="btn sm gold" onClick={() => { hideTip(); setZoom(true); }}>{t('btn.zoomIn')}</button>
+          </div>
+        </div>
+        <i className="tip-time" style={{animationDuration: HOLD + 'ms'}} />
+      </div>
+    );
+  }
   if (!r) return null;
   return (
     <div className="tip" role="status" key={tip.id}>
