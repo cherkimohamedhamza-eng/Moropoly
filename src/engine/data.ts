@@ -175,8 +175,10 @@ export const RAILS=CLASSIC_BOARD.rails, UTILS=CLASSIC_BOARD.utils, RAIL_RENT=[25
 export const SALARY=2000, JAIL_FINE=500, START_CASH=15000;
 /** house rule "credit": borrow in steps of LOAN_STEP up to LOAN_MAX; LOAN_RATE of what is owed is charged at each pass of Al Inṭilāq */
 export const LOAN_MAX=5000, LOAN_STEP=500, LOAN_RATE=0.1;
-/** house rule "bills": what a player pays each utility's owner at Al Inṭilāq, per dar and per riad they have built */
-export const BILL_DAR=250, BILL_RIAD=1000;
+/** house rule "bills": what a player pays each utility's owner at Al Inṭilāq, as a share of what their buildings cost.
+    It starts at the first rate and moves up one each time the owner passes Al Inṭilāq with the utility (simulated
+    games: about the income of two stations; a flat 250 a dar and 1,000 a riad won 69% of games for whoever held both) */
+export const BILL_RATES=[0.02,0.04,0.07,0.1];
 /** house rule "train": a station's rent goes up by this share of the rents of the dars and riads on its side of the
     board, whoever owns them: busy streets bring travellers, and dearer streets more of them */
 export const RAIL_SIDE=0.1;
@@ -185,8 +187,13 @@ export const SHUFA_MARKUP=1.5;
 /** house rule "shufa": the first round it can be used in. Before then everyone's worth is within a rent or two of
     everyone else's, so "furthest behind" would only mean "paid the last rent". */
 export const SHUFA_FROM=6;
-/** house rule "chrika": Hybrid L'Ghedr constants — unlocks at 75% owned or Round 8; 7+ escape roll nets 70% (+10% Daret), 2–6 busted hands city to partner */
-export const CHRIKA_PAYOUT=0.8, GHEDR_KEEP=0.7, GHEDR_DARET=0.1, GHEDR_TARGET=7;
+/** house rule "chrika": the extra share paid to build in a city shared by two partners while nothing on the board is
+    sold. It shrinks with every property sold, down to nothing (simulated games: early partners win 29%, not 34%) */
+export const CHRIKA_PREMIUM=2;
+/** house rule "chrika": the share of its value a partner's part of the city sells for: to the other partner (a clean
+    exit, a traitor bought out, or a debt), and to the bank when the partner will not buy it */
+export const CHRIKA_PAYOUT=0.8, CHRIKA_BANK=0.5;
+/** house rule "chrika": L'Ghedr unlocks at 75% of the board owned or in round 8 */
 export const GHEDR_UNLOCK_PCT=0.75, GHEDR_UNLOCK_ROUND=8, GHEDR_BAIL_MULT=3, GHEDR_REVENGE=0.25;
 /** house rule "fairStart": the extra starting money for each seat after the first, by number of players
     (found by simulating thousands of games, so that every seat wins about equally often) */

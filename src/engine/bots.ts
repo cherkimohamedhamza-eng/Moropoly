@@ -1,7 +1,7 @@
 /* ---------- computer players ---------- */
 import {GROUPS, LOAN_MAX, LOAN_STEP, boardOf} from './data';
-import {actorOf, canGhedr, canShufa, chrikaCandidates, jailFine, rentFor, rideTargets, shufaPrice} from './engine';
-import {chrikaExitSplit, chrikaValue, groupIdx, houseCost, ownedBy, ownsGroup, priceOf} from './util';
+import {actorOf, canGhedr, canKick, canShufa, chrikaCandidates, jailFine, netWorth, partnerIn, rentFor, rideTargets, shufaPrice} from './engine';
+import {alive, chrikaExitSplit, groupIdx, ownedBy, ownsGroup, partPrice, partValue, priceOf} from './util';
 import type {Action, ChrikaOffer, Game, GroupId, Trade} from './types';
 
 const GROUP_IDS=Object.keys(GROUPS) as GroupId[];
@@ -66,23 +66,24 @@ function botChrikaReply(G: Game,o: ChrikaOffer,res: number){
     const offered=100-(o.shareFrom??50);
     return offered>=Math.max(20,fair-10);
   }
+  if(o.kind==='sell') return p.cash-partPrice(G,o.g,o.from)>=500;   // the whole city, for less than it is worth
   const {b:myExit,valB:myVal}=chrikaExitSplit(G,o.g,o.from,bot);
   return p.cash<res||myExit>=myVal*0.75;
 }
+/** the city a computer player would try L'Ghedr on. The odds are against it (44%), so only a player far behind the leader
+    does, for a city where their partner has put in at least as much as they have. */
 function botGhedrPick(G: Game,seat: number): GroupId | null{
-  if(!G.settings.chrika||!G.ghedrOpen||!(G.chrikas&&G.chrikas.length)) return null;
+  const mine=(G.chrikas||[]).filter(c=>canGhedr(G,seat,c.g)); if(!mine.length) return null;
+  const lead=Math.max(...alive(G).filter(q=>q.id!==seat).map(q=>netWorth(G,q)));
+  if(netWorth(G,G.players[seat])>=lead*0.6) return null;
+  const theirs=(g: GroupId)=>partValue(G,g,partnerIn(G,g,seat));
+  const best=mine.map(c=>c.g).sort((x,y)=>theirs(y)-theirs(x))[0];
+  return theirs(best)>=Math.max(3000,partValue(G,best,seat))?best:null;
+}
+/** a city where a computer player would buy out a partner who turned out to be a traitor */
+function kickPick(G: Game,seat: number,res: number){
   const p=G.players[seat];
-  for(const c of G.chrikas){
-    if(c.a!==seat&&c.b!==seat) continue;
-    if(!canGhedr(G,seat,c.g)) continue;
-    const {keep}=chrikaValue(G,c.g);
-    const gi=groupIdx(c.g,G);
-    const myVal=gi.filter(i=>G.props[i].owner===seat).reduce((s,i)=>s+priceOf(i,G)+G.props[i].houses*houseCost(i,G),0);
-    // 7+ escape is ~58% chance: take the gamble if desperate in debt, or when the heist haul hugely outweighs our stake
-    if(p.cash<0&&keep>=-p.cash) return c.g;
-    if(!p.inJail&&keep>=myVal*1.85&&(keep-myVal>=3500||danger(G,seat,p.pos)>800)) return c.g;
-  }
-  return null;
+  return (G.chrikas||[]).map(c=>c.g).find(g=>canKick(G,seat,g)&&p.cash-partPrice(G,g,partnerIn(G,g,seat))>=res);
 }
 /** the computer's next move when it is a computer player's turn, otherwise null */
 export function botDecide(G: Game): {seat: number; a: Action} | null{
@@ -92,8 +93,8 @@ export function botDecide(G: Game): {seat: number; a: Action} | null{
   if(G.chrikaOffer) return {seat,a:{t:'chrikaReply',accept:botChrikaReply(G,G.chrikaOffer,res)}};
   if(G.auction){const au=G.auction; const cap=Math.min(wantValue(G,seat,au.idx)*(0.85+Math.random()*0.3),p.cash-res/2); const gap=cap-au.high; return {seat,a:gap>=100?{t:'bid',inc:gap>1500?500:100}:{t:'pass'}};}
   if(p.mt!==`${G.turn}:${G.phase}`&&(G.phase==='roll'||G.phase==='end')) return {seat,a:{t:'manage'}};
-  // chrika: pull L'Ghedr if unlocked and hugely profitable (or to escape debt / dodge danger into 3okacha)
-  if(G.phase==='roll'||G.phase==='end'){const gg=botGhedrPick(G,seat); if(gg) return {seat,a:{t:'ghedr',g:gg}};}
+  // chrika: buy out a partner who betrayed someone, or try L'Ghedr when far behind
+  if(G.phase==='roll'||G.phase==='end'){const kg=kickPick(G,seat,res); if(kg) return {seat,a:{t:'chrikaKick',g:kg}}; const gg=botGhedrPick(G,seat); if(gg) return {seat,a:{t:'ghedr',g:gg}};}
   // chrika: propose a partnership when sharing a complete city (at most once per turn)
   if(G.settings.chrika&&G.phase==='roll'&&p.cash>=0&&p.chrikaTried!==G.turn){
     const cands=chrikaCandidates(G,seat);

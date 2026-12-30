@@ -2,7 +2,7 @@
 import {useEffect, useState, type CSSProperties, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {app} from '../app/state';
-import {BILL_DAR, BILL_RIAD, CASH_CHOICES, FINE_CHOICES, JAIL_FINE, LOAN_MAX, LOAN_RATE, RAIL_SIDE, RIAD_PREMIUM, SALARY, SALARY_CHOICES, START_CASH, TOKENS} from '../engine/data';
+import {BILL_RATES, CASH_CHOICES, CHRIKA_PREMIUM, FINE_CHOICES, JAIL_FINE, LOAN_MAX, LOAN_RATE, RAIL_SIDE, RIAD_PREMIUM, SALARY, SALARY_CHOICES, START_CASH, TOKENS} from '../engine/data';
 import type {Settings} from '../engine/types';
 import {LANGS, fmt, t} from '../i18n/core';
 import {esc} from '../ui/dom';
@@ -90,13 +90,13 @@ export function RulesOptions({settings, onChange, hideGame}: {settings: Settings
         {showRules && (
           <>
             {tab === 'all' && <div className="opt-group">{t('opt.gRules')}</div>}
-            {sw(!!settings.chrika, v => set({chrika: v}), 'chrika')}
+            {sw(!!settings.chrika, v => set({chrika: v}), 'chrika', {x: 1 + CHRIKA_PREMIUM})}
             {sw(!!settings.daret, v => set({daret: v}), 'daret')}
             {sw(!!settings.dlala, v => set({dlala: v}), 'dlala')}
             {sw(settings.riadNow !== false, v => set({riadNow: v}), 'riadNow', {n: Math.round(RIAD_PREMIUM * 100)})}
             {sw(settings.jailRent !== false, v => set({jailRent: v}), 'jailRent')}
             {sw(!!settings.shufa, v => set({shufa: v}), 'shufa')}
-            {sw(!!settings.bills, v => set({bills: v}), 'bills', {a: fmt(BILL_DAR), b: fmt(BILL_RIAD)})}
+            {sw(!!settings.bills, v => set({bills: v}), 'bills', {a: Math.round(BILL_RATES[0] * 100), b: Math.round(BILL_RATES[BILL_RATES.length - 1] * 100)})}
             {sw(!!settings.train, v => set({train: v}), 'train', {n: Math.round(RAIL_SIDE * 100)})}
           </>
         )}

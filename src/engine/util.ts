@@ -1,7 +1,7 @@
 /* ============================================================
    HELPERS (pure)
    ============================================================ */
-import {CHRIKA_PAYOUT, GHEDR_KEEP, GHEDR_UNLOCK_PCT, GHEDR_UNLOCK_ROUND, GROUPS, spacesOf} from './data';
+import {CHRIKA_PAYOUT, CHRIKA_PREMIUM, GHEDR_UNLOCK_PCT, GHEDR_UNLOCK_ROUND, GROUPS, spacesOf} from './data';
 import type {BoardId, Chrika, Game, GroupId, OwnableSpace, PropSpace} from './types';
 
 type BoardLike = Pick<Game, 'settings'> | {settings?: {board?: BoardId}} | null | undefined;
@@ -31,6 +31,10 @@ export const chrikaOf=(G: Game,g: GroupId): Chrika | undefined=>(G.chrikas||[]).
 export const hasCityRights=(G: Game,pid: number,g: GroupId)=>{if(ownsGroup(G,pid,g)) return true; const c=chrikaOf(G,g); return !!c&&(c.a===pid||c.b===pid);};
 /** how many ownable spaces on the board are still unowned */
 export const unownedCount=(G: Game)=>Object.keys(G.props).filter(k=>G.props[+k].owner<0).length;
+/** house rule "chrika": the extra share it costs to build in a shared city now, by how much of the board is unsold */
+export const chrikaPremium=(G: Game)=>CHRIKA_PREMIUM*unownedCount(G)/Object.keys(G.props).length;
+/** what the next building on street i costs: the normal price, plus the premium in a city shared in a Chrika */
+export const buildCost=(i: number,G: Game)=>chrikaOf(G,(spacesOf(G)[i] as PropSpace).g)?Math.round(houseCost(i,G)*(1+chrikaPremium(G))/10)*10:houseCost(i,G);
 /** L'Ghedr unlock progress (unlocks at 75% of ownable spaces claimed OR Round 8, whichever comes first) */
 export const ghedrProgress=(G: Game)=>{
   const total=Object.keys(G.props).length;
@@ -38,16 +42,17 @@ export const ghedrProgress=(G: Game)=>{
   const needed=Math.ceil(total*GHEDR_UNLOCK_PCT);
   return {owned,total,needed,leftToUnlock:Math.max(0,needed-owned),roundsLeft:Math.max(0,GHEDR_UNLOCK_ROUND-G.round),open:!!G.ghedrOpen};
 };
-/** combined street + building value of city g, 80% total liquidation, 70% heist keep, and 10% Daret cut */
+/** what player pid's streets in city g and the buildings on them are worth */
+export const partValue=(G: Game,g: GroupId,pid: number)=>groupIdx(g,G).reduce((v,i)=>G.props[i].owner===pid?v+priceOf(i,G)+G.props[i].houses*houseCost(i,G):v,0);
+/** what that part sells for at `rate` of its value, to the nearest 10 DH */
+export const partPrice=(G: Game,g: GroupId,pid: number,rate=CHRIKA_PAYOUT)=>Math.round(partValue(G,g,pid)*rate/10)*10;
+/** combined street + building value of city g, and what the bank pays for it all in a clean exit */
 export const chrikaValue=(G: Game,g: GroupId)=>{
   const gi=groupIdx(g,G);
   let total=0;
   for(const i of gi) total+=priceOf(i,G)+(G.props[i]?.houses||0)*houseCost(i,G);
   const payout=Math.round(Math.round(total*CHRIKA_PAYOUT)/10)*10;
-  const keep=Math.round(Math.round(total*GHEDR_KEEP)/10)*10;
-  const daretCut=Math.max(0,payout-keep);
-  const half=Math.ceil(payout/2);
-  return {total,payout,keep,daretCut,half,otherHalf:payout-half};
+  return {total,payout};
 };
 /** proportional Clean Exit split between partner `pidA` and `pidB` based on each partner's invested streets + buildings */
 export const chrikaExitSplit=(G: Game,g: GroupId,pidA: number,pidB: number)=>{

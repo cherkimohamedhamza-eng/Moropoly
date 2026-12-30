@@ -1,7 +1,7 @@
 // One-time tips: the first time a house rule comes into play at a table this device is at, a small card says what
 // just happened and why, then stays out of the way. Each tip shows once per device, ever.
 import {LOAN_MAX, SHUFA_MARKUP, boardOf} from '../engine/data';
-import {canShufa, chrikaCandidates, rideTargets, sideBonus} from '../engine/engine';
+import {canKick, canShufa, chrikaCandidates, partnerIn, rideTargets, sideBonus} from '../engine/engine';
 import type {Game} from '../engine/types';
 import {cityN, fmt, spN, t} from '../i18n/core';
 import {iControl} from '../ui/render';
@@ -36,6 +36,12 @@ function candidates(G: Game, win: string | null): Tip[] {
   if (s.timer && (win === 'trade' || win === 'chrika') && G.drafting != null && iControl(G.drafting))
     out.push({id: 'pause', k: 'pause', text: t('tip.pause'), more: false});
   if (win) return out;
+  if (s.chrika && myTurn && G.players[cur].cash < 0 && !G.chrikaOffer && (G.chrikas || []).some(c => partnerIn(G, c.g, cur) >= 0))
+    out.push({id: 'chrikaSell', k: 'chrika', text: t('tip.chrikaSell', {p: name(G, cur)}), more: true});
+  if (s.chrika && myTurn && calm) {
+    const c = (G.chrikas || []).find(x => canKick(G, cur, x.g));
+    if (c) out.push({id: 'kick', k: 'chrika', text: t('tip.kick', {p: name(G, cur), o: name(G, partnerIn(G, c.g, cur)), g: cityN(c.g)}), more: true});
+  }
   if (s.chrika && G.ghedrOpen)
     out.push({id: 'ghedrOpen', k: 'chrika', text: t('tip.ghedrOpen'), more: true});
   if (s.chrika && myTurn && calm) {

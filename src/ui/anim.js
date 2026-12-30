@@ -3,7 +3,7 @@ import {app} from '../app/state';
 import {boardOf} from '../engine/data';
 import {startCash} from '../engine/engine';
 import {colorOf, range} from '../engine/util';
-import {cardText, fmt, spN, t, tl} from '../i18n/core';
+import {cardText, cityN, fmt, spN, t, tl} from '../i18n/core';
 import {cellBox, layoutPawns, pawnSize, setDice, slotXY} from './board';
 import {$, esc, reduceMotion, sleep} from './dom';
 import {sfx} from './music';
@@ -51,8 +51,9 @@ export async function runAnim(a){
       else if(a.f==='deal'){sfx('deal'); floatAt(a.pid,t('fl.deal'),'gold'); floatAt(a.to,t('fl.deal'),'gold'); await sleep(500*sp);}
       else if(a.f==='chrika'){sfx('deal'); floatAt(a.pid,t('fl.chrika'),'gold'); floatAt(a.to,t('fl.chrika'),'gold'); await sleep(550*sp);}
       else if(a.f==='chrikaExit'){sfx('coins'); floatAt(a.pid,'+'+fmt(a.amt),'plus'); floatAt(a.to,'+'+fmt(a.amtB??a.amt),'plus'); await sleep(550*sp);}
-      else if(a.f==='ghedr'){sfx('gavel'); floatAt(a.pid,'+'+fmt(a.amt),'gold'); floatAt(a.to,t('fl.ghedr'),'minus'); confettiAt(null,90); await showHeistStamp(true,t('fl.ghedr'),`${pname(a.pid)} +${fmt(a.amt)}`,sp);}
-      else if(a.f==='ghedrBusted'){sfx('jail'); floatAt(a.pid,t('fl.busted'),'minus'); floatAt(a.to,t('fl.monopoly'),'gold'); await showHeistStamp(false,t('fl.busted'),`${pname(a.to)} · ${t('fl.monopoly')}`,sp);}
+      else if(a.f==='ghedrWon'){sfx('gavel'); floatAt(a.pid,t('fl.monopoly'),'gold'); floatAt(a.to,t('fl.ghedr'),'minus'); confettiAt(null,90); await showHeistStamp(true,t('fl.ghedr'),`${pname(a.pid)} · ${cityN(a.g)}`,sp);}
+      else if(a.f==='chrikaWhole'){sfx('deed'); floatAt(a.pid,t('fl.monopoly'),'gold'); await sleep(550*sp);}
+      else if(a.f==='ghedrLost'){sfx('jail'); floatAt(a.pid,t('fl.busted'),'minus'); floatAt(a.to,t('fl.monopoly'),'gold'); await showHeistStamp(false,t('fl.busted'),`${pname(a.to)} · ${t('fl.monopoly')}`,sp);}
       else if(a.f==='ghedrOpen'){sfx('gavel'); setEvent(t('ev.ghedrOpen')); await sleep(600*sp);}
       else if(a.f==='dlala'){sfx('gavel'); setEvent(t('ev.dlala')); await sleep(400);}
       else if(a.f==='bankrupt'){sfx('sad'); floatAt(a.pid,t('fl.bankrupt'),'minus'); await sleep(800*sp);}
@@ -83,7 +84,7 @@ function jailBars(jailIdx=10){
 }
 async function showHeistStamp(win,title,sub,sp=1){
   const st=$('stage'); if(!st){await sleep(750*sp); return;}
-  st.innerHTML=`<div class="heist-stamp ${win?'win':'lose'}"><div class="hs-ico">${win?'💰':'🚨'}</div><div class="hs-t">${esc(title)}</div><div class="hs-s">${esc(sub)}</div></div>`;
+  st.innerHTML=`<div class="heist-stamp ${win?'win':'lose'}"><div class="hs-ico">${win?'🗡️':'🚨'}</div><div class="hs-t">${esc(title)}</div><div class="hs-s">${esc(sub)}</div></div>`;
   await sleep(reduceMotion()?250:1550*sp);
   st.innerHTML='';
 }

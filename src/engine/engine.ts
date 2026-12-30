@@ -2,8 +2,8 @@
    ENGINE (pure on G; runs on the authority only)
    ============================================================ */
 import {BARAKA, MEKTOUB} from './cards';
-import {COLORS, FAIR_STEP, GHEDR_BAIL_MULT, GHEDR_REVENGE, GHEDR_TARGET, GHEDR_UNLOCK_ROUND, GROUPS, JAIL_FINE, LOAN_MAX, LOAN_RATE, LOAN_STEP, RAIL_RENT, BILL_DAR, BILL_RIAD, RAIL_SIDE, RIAD_PREMIUM, SALARY, SHUFA_FROM, SHUFA_MARKUP, START_CASH, TRADE_KEEPS_ROLL, boardOf} from './data';
-import {alive, chrikaExitSplit, chrikaOf, chrikaValue, ghedrProgress, groupIdx, hasCityRights, houseCost, isOwnable, ownedBy, ownsDoubleRent, ownsGroup, priceOf, range, rid, rnd6, shuffle, unmortCost, unownedCount} from './util';
+import {COLORS, FAIR_STEP, GHEDR_BAIL_MULT, GHEDR_REVENGE, GHEDR_UNLOCK_ROUND, GROUPS, JAIL_FINE, LOAN_MAX, LOAN_RATE, LOAN_STEP, RAIL_RENT, BILL_RATES, CHRIKA_BANK, RAIL_SIDE, RIAD_PREMIUM, SALARY, SHUFA_FROM, SHUFA_MARKUP, START_CASH, TRADE_KEEPS_ROLL, boardOf} from './data';
+import {alive, buildCost, chrikaExitSplit, chrikaOf, ghedrProgress, groupIdx, hasCityRights, houseCost, isOwnable, ownedBy, ownsDoubleRent, ownsGroup, partPrice, priceOf, range, rid, rnd6, shuffle, unmortCost, unownedCount} from './util';
 import type {Action, Anim, Deck, Game, GroupId, Payee, Player, Seat, Settings} from './types';
 
 /** how rent is worked out for a landing caused by a card */
@@ -86,21 +86,26 @@ function moveBy(G: Game,p: Player,n: number){
     if(poorest) a*=2;
     p.cash+=a; log(G,poorest?'passGoSolidarity':'passGo',{p:p.name,a}); A(G,{k:'fx',f:'go',pid:p.id,amt:a});
     if(p.loan) pay(G,p,-1,interestOn(p.loan),'interest');
-    if(G.settings.bills) payBills(G,p);
+    if(G.settings.bills){growBills(G,p); payBills(G,p);}
   }
   G.landed=p.pos;
 }
-/** what player p's bill comes to, for each utility someone else owns (house rule "bills") */
-export function billFor(G: Game,p: Player){
-  let a=0; for(const k of Object.keys(G.props)){const pr=G.props[+k]; if(pr.owner===p.id&&pr.houses>0) a+=pr.houses>=5?BILL_RIAD:pr.houses*BILL_DAR;}
-  return a;
+/** house rule "bills": the share of their buildings' cost that utility u's bills come to now */
+export const billRate=(G: Game,u: number)=>BILL_RATES[Math.min(BILL_RATES.length-1,G.props[u].lv||0)];
+/** what player p's bill from utility u comes to (house rule "bills"), to the nearest 10 DH */
+export function billFor(G: Game,p: Player,u: number){
+  const cost=ownedBy(G,p.id).reduce((a,i)=>G.props[i].houses>0?a+G.props[i].houses*houseCost(i,G):a,0);
+  return Math.round(cost*billRate(G,u)/10)*10;
+}
+/** each pass of Al Inṭilāq moves the player's own utilities up to the next bill rate, except mortgaged ones */
+function growBills(G: Game,p: Player){
+  for(const u of boardOf(G).utils){const pr=G.props[u], lv=pr.lv||0; if(pr.owner===p.id&&!pr.mort&&lv<BILL_RATES.length-1) pr.lv=lv+1;}
 }
 function payBills(G: Game,p: Player){
-  const a=billFor(G,p); if(!a) return;
   for(const u of boardOf(G).utils){
     const pr=G.props[u], o=pr.owner; if(o<0||o===p.id||pr.mort||G.players[o].bankrupt) continue;
     if(G.settings.jailRent===false&&G.players[o].inJail) continue;
-    pay(G,p,o,a,'bill',{s:u});
+    pay(G,p,o,billFor(G,p,u),'bill',{s:u});
   }
 }
 /** house rule "train": the stations player pid may take the train to now. They stopped this turn on a station they
@@ -142,12 +147,52 @@ export function chrikaCandidate(G: Game,pid: number,g: GroupId): number{
   return other;
 }
 export const chrikaCandidates=(G: Game,pid: number)=>(Object.keys(GROUPS) as GroupId[]).map(g=>({g,other:chrikaCandidate(G,pid,g)})).filter(x=>x.other>=0);
-/** house rule "chrika": L'Ghedr is allowed on active city g once all properties on the board have been bought */
+/** house rule "chrika": player pid may try L'Ghedr on city g: once it has unlocked, on their turn, once a game */
 export function canGhedr(G: Game,pid: number,g: GroupId){
   if(!G.settings.chrika||!G.ghedrOpen||G.over||pid!==G.cur) return false;
   if(G.auction||G.trade||G.chrikaOffer||G.pending||!(G.phase==='roll'||G.phase==='end')) return false;
-  const p=G.players[pid]; if(!p||p.bankrupt) return false;
-  const c=chrikaOf(G,g); return !!c&&(c.a===pid||c.b===pid);
+  const p=G.players[pid]; if(!p||p.bankrupt||p.gheddar) return false;
+  return partnerIn(G,g,pid)>=0;
+}
+/** player pid's partner in the Chrika on city g, or -1 */
+export function partnerIn(G: Game,g: GroupId,pid: number){const c=chrikaOf(G,g); return !c?-1:c.a===pid?c.b:c.b===pid?c.a:-1;}
+/** house rule "chrika": pid's partner on city g is marked Gheddar, so pid may buy them out (everything except the money) */
+export function canKick(G: Game,pid: number,g: GroupId){const o=partnerIn(G,g,pid); return o>=0&&!!G.players[o].gheddar;}
+/** one partner takes over the other's part of the city, buildings and all, and the Chrika ends */
+function takeCity(G: Game,g: GroupId,to: number){
+  G.chrikas=(G.chrikas||[]).filter(c=>c.g!==g);
+  groupIdx(g,G).forEach(i=>{G.props[i].owner=to; G.props[i].mort=false;});
+}
+function buyPart(G: Game,g: GroupId,from: Player,to: Player,k: string){
+  const price=partPrice(G,g,from.id);
+  to.cash-=price; from.cash+=price; takeCity(G,g,to.id);
+  log(G,k,{p:to.name,o:from.name,g,a:price});
+  A(G,{k:'fx',f:'pay',pid:to.id,to:from.id,amt:price}); A(G,{k:'fx',f:'chrikaWhole',pid:to.id,g});
+}
+/** a partner in debt sells their part of city g. The other partner is asked first; if they refuse, or do not have the
+    money, the bank takes the streets for less and auctions them. */
+function sellPart(G: Game,p: Player,g: GroupId){
+  const o=partnerIn(G,g,p.id); if(o<0) return;
+  if(G.players[o].cash>=partPrice(G,g,p.id)){G.chrikaOffer={kind:'sell',g,from:p.id,to:o}; delete G.drafting; log(G,'chrikaSellOffer',{p:p.name,o:G.players[o].name,g,a:partPrice(G,g,p.id)});}
+  else bankPart(G,p,g);
+}
+function bankPart(G: Game,p: Player,g: GroupId){
+  const price=partPrice(G,g,p.id,CHRIKA_BANK), mine=groupIdx(g,G).filter(i=>G.props[i].owner===p.id);
+  G.chrikas=(G.chrikas||[]).filter(c=>c.g!==g);
+  mine.forEach(i=>{G.props[i]={owner:-1,houses:0,mort:false};});
+  if(G.settings.dlala) G.sales=[...(G.sales||[]),...mine.map(idx=>({idx,from:p.id}))];
+  p.cash+=price; log(G,'chrikaBank',{p:p.name,g,a:price}); A(G,{k:'fx',f:'gain',pid:p.id,amt:price});
+  payDebts(G,p);
+}
+/** opens the auction of the next street the bank took from a partner in debt; they may not bid for it themselves */
+function nextSale(G: Game){
+  while(!G.auction&&G.sales&&G.sales.length){
+    const {idx,from}=G.sales.shift()!, n=G.players.length;
+    const bidders=range(n).map(s=>(from+1+s)%n).filter(k=>k!==from&&!G.players[k].bankrupt);
+    if(G.props[idx].owner>=0||!bidders.length) continue;
+    G.auction={idx,bidders,turn:0,high:0,highBidder:-1}; log(G,'dlalaOpen',{s:idx}); A(G,{k:'fx',f:'dlala',idx});
+  }
+  if(G.sales&&!G.sales.length) delete G.sales;
 }
 function checkGhedrUnlock(G: Game){
   if(!G.settings.chrika||G.ghedrOpen) return;
@@ -217,8 +262,8 @@ export function repairs(G: Game,p: Player,perDar: number,perRiad: number){
   if(amt>0) payTax(G,p,amt,'repairs',{d,r}); else log(G,'noBuild',{p:p.name});
 }
 export function netWorth(G: Game,p: Player){let w=p.cash-(p.loan||0); ownedBy(G,p.id).forEach(i=>{const pr=G.props[i]; w+=pr.mort?priceOf(i,G)/2:priceOf(i,G); if(pr.houses) w+=pr.houses*houseCost(i,G);}); return w;}
-export function canBuild(G: Game,i: number,pid: number){const s=boardOf(G).spaces[i],pr=G.props[i]; if(!s||s.t!=='prop'||pr.owner!==pid||pr.houses>=5||!hasCityRights(G,pid,s.g)) return false; const gi=groupIdx(s.g,G); if(gi.some(j=>G.props[j].mort)) return false; const check=chrikaOf(G,s.g)?gi.filter(j=>G.props[j].owner===pid):gi; if(pr.houses>Math.min(...check.map(j=>G.props[j].houses))) return false; return G.players[pid].cash>=houseCost(i,G);}
-export function riadCost(G: Game,i: number){return Math.round((5-G.props[i].houses)*houseCost(i,G)*(1+RIAD_PREMIUM));}
+export function canBuild(G: Game,i: number,pid: number){const s=boardOf(G).spaces[i],pr=G.props[i]; if(!s||s.t!=='prop'||pr.owner!==pid||pr.houses>=5||!hasCityRights(G,pid,s.g)) return false; const gi=groupIdx(s.g,G); if(gi.some(j=>G.props[j].mort)) return false; const check=chrikaOf(G,s.g)?gi.filter(j=>G.props[j].owner===pid):gi; if(pr.houses>Math.min(...check.map(j=>G.props[j].houses))) return false; return G.players[pid].cash>=buildCost(i,G);}
+export function riadCost(G: Game,i: number){return Math.round((5-G.props[i].houses)*buildCost(i,G)*(1+RIAD_PREMIUM));}
 export function canRiad(G: Game,i: number,pid: number){const s=boardOf(G).spaces[i],pr=G.props[i]; if(G.settings.riadNow===false||!s||s.t!=='prop'||pr.owner!==pid||pr.houses>=5||!hasCityRights(G,pid,s.g)) return false; if(groupIdx(s.g,G).some(j=>G.props[j].mort)) return false; return G.players[pid].cash>=riadCost(G,i);}
 export function canSell(G: Game,i: number,pid: number){const s=boardOf(G).spaces[i],pr=G.props[i]; if(!s||s.t!=='prop'||pr.owner!==pid||pr.houses===0||chrikaOf(G,s.g)) return false; return pr.houses>=Math.max(...groupIdx(s.g,G).map(j=>G.props[j].houses));}
 export function canMort(G: Game,i: number,pid: number){const s=boardOf(G).spaces[i],pr=G.props[i]; if(!s||pr.owner!==pid||pr.mort) return false; if(s.t==='prop'&&(chrikaOf(G,s.g)||groupIdx(s.g,G).some(j=>G.props[j].houses>0))) return false; return true;}
@@ -239,16 +284,17 @@ function autoLiquidate(G: Game,p: Player){
 export function goBankrupt(G: Game,p: Player){
   const before=p.cash; autoLiquidate(G,p); if(p.cash>before) log(G,'liquidated',{p:p.name});
   payDebts(G,p);
-  if(p.cash>=0){log(G,'saved',{p:p.name}); return false;}   // selling and mortgaging covered the debt
-  if(G.chrikas&&G.chrikas.length){
-    const had=G.chrikas.filter(c=>c.a===p.id||c.b===p.id);
-    if(had.length){G.chrikas=G.chrikas.filter(c=>c.a!==p.id&&c.b!==p.id); had.forEach(c=>log(G,'chrikaEnd',{g:c.g}));}
+  // selling and mortgaging did not cover the debt: next, the player's part of each Chrika
+  for(const c of (G.chrikas||[]).filter(c=>c.a===p.id||c.b===p.id)){
+    if(p.cash>=0) break;
+    sellPart(G,p,c.g); if(G.chrikaOffer) return false;   // their partner answers first (see settle)
   }
+  if(p.cash>=0){log(G,'saved',{p:p.name}); return false;}
   const ds=(p.debts||[]); const pc=ds.find(d=>typeof d.to==='number'&&d.to>=0&&G.players[d.to]&&!G.players[d.to].bankrupt);
   const cred=pc?pc.to:(ds.length?ds[0].to:p.owes);
   if(typeof cred==='number'&&cred>=0&&G.players[cred]&&!G.players[cred].bankrupt){
     const c=G.players[cred];
-    ownedBy(G,p.id).forEach(i=>{G.props[i].houses=0; G.props[i].owner=cred;});   // already mortgaged above
+    ownedBy(G,p.id).forEach(i=>{G.props[i].houses=0; G.props[i].owner=cred;});   // mortgaged, and their Chrikas sold, above
     p.goojf.forEach(g=>c.goojf.push(g));
     log(G,'bankTo',{p:p.name,o:c.name});
   } else {
@@ -275,14 +321,15 @@ function finishGame(G: Game){
 }
 export function settle(G: Game){
   G.players.forEach(p=>{
-    if(p.bankrupt||p.cash>=0) return;
+    if(p.bankrupt||p.cash>=0||G.chrikaOffer) return;   // one debt at a time: the partner asked to buy answers first
     if(p.id===G.cur&&p.human) return;
     goBankrupt(G,p);
   });
   if(G.over) return;
   checkGhedrUnlock(G);
+  if(!G.chrikaOffer) nextSale(G);
   const p=G.players[G.cur];
-  if(p.bankrupt){nextTurn(G); return;}
+  if(p.bankrupt&&!G.chrikaOffer&&!G.auction){nextTurn(G); return;}
   if(G.auction) G.phase='auction';
   else if(G.pending) G.phase='buy';
   else G.phase=(G.rollAgain&&!p.inJail)?'roll':'end';
@@ -310,7 +357,9 @@ export function actorOf(G: Game | null){
 const a_=(a: Action)=>(a as {a: number|string}).a;
 /* apply one action for seat; returns true when state changed */
 export function apply(G: Game,seat: number,a: Action){
+  const utils=G&&G.props&&G.settings.bills?boardOf(G).utils.map(u=>[u,G.props[u].owner]):[];
   const ok=applyCore(G,seat,a);
+  utils.forEach(([u,o])=>{if(G.props[u].owner!==o) delete G.props[u].lv;});   // a utility that changes hands starts again at the first rate
   if(ok&&G.players) G.players.forEach(q=>{if(!q.bankrupt&&q.debts&&q.debts.length) payDebts(G,q);});
   return ok;
 }
@@ -373,7 +422,7 @@ function applyCore(G: Game,seat: number,a: Action){
     case 'build':case 'riad':case 'sell':case 'mort':case 'unmort':{
       const i=+a.i; if(!isCur||!free||!isOwnable(i,G)) return false;
       if(a.t==='riad'){if(!canRiad(G,i,seat)) return false; p.cash-=riadCost(G,i); G.props[i].houses=5; log(G,'riadNow',{p:p.name,s:i}); A(G,{k:'fx',f:'build',idx:i,pid:seat});}
-      if(a.t==='build'){if(!canBuild(G,i,seat)) return false; p.cash-=houseCost(i,G); G.props[i].houses++; log(G,G.props[i].houses===5?'buildRiad':'buildDar',{p:p.name,s:i}); A(G,{k:'fx',f:'build',idx:i,pid:seat});}
+      if(a.t==='build'){if(!canBuild(G,i,seat)) return false; p.cash-=buildCost(i,G); G.props[i].houses++; log(G,G.props[i].houses===5?'buildRiad':'buildDar',{p:p.name,s:i}); A(G,{k:'fx',f:'build',idx:i,pid:seat});}
       if(a.t==='sell'){if(!canSell(G,i,seat)) return false; G.props[i].houses--; p.cash+=houseCost(i,G)/2; log(G,'sellB',{p:p.name,s:i,a:houseCost(i,G)/2});}
       if(a.t==='mort'){if(!canMort(G,i,seat)) return false; G.props[i].mort=true; p.cash+=priceOf(i,G)/2; log(G,'mort',{p:p.name,s:i,a:priceOf(i,G)/2});}
       if(a.t==='unmort'){if(!canUnmort(G,i,seat)) return false; p.cash-=unmortCost(i,G); G.props[i].mort=false; log(G,'unmort',{p:p.name,s:i});}
@@ -384,7 +433,7 @@ function applyCore(G: Game,seat: number,a: Action){
       const res=G.round<6?1500:2500;
       ownedBy(G,p.id).filter(i=>G.props[i].mort).forEach(i=>{if(p.cash-unmortCost(i,G)>res*2){p.cash-=unmortCost(i,G);G.props[i].mort=false;}});
       let built=0,guard=60;
-      while(guard-->0){const o=Object.keys(G.props).map(Number).filter(i=>canBuild(G,i,p.id)&&p.cash-houseCost(i,G)>=res).sort((x,y)=>G.props[x].houses-G.props[y].houses||priceOf(y,G)-priceOf(x,G)); if(!o.length) break; const i=o[0]; p.cash-=houseCost(i,G); G.props[i].houses++; built++; A(G,{k:'fx',f:'build',idx:i,pid:p.id});}
+      while(guard-->0){const o=Object.keys(G.props).map(Number).filter(i=>canBuild(G,i,p.id)&&p.cash-buildCost(i,G)>=res).sort((x,y)=>G.props[x].houses-G.props[y].houses||priceOf(y,G)-priceOf(x,G)); if(!o.length) break; const i=o[0]; p.cash-=buildCost(i,G); G.props[i].houses++; built++; A(G,{k:'fx',f:'build',idx:i,pid:p.id});}
       if(built) log(G,'botBuild',{p:p.name,n:built});
       return true;}
     case 'bankrupt':{
@@ -448,10 +497,22 @@ function applyCore(G: Game,seat: number,a: Action){
       const other=ch.a===seat?ch.b:ch.a;
       G.chrikaOffer={kind:'exit',g,from:seat,to:other}; delete G.drafting;
       log(G,'chrikaExitOffer',{p:p.name,o:G.players[other].name,g}); return true;}
+    case 'chrikaSell':{ // house rule "chrika": a player in debt sells their part of a city
+      if(!isCur||!free||G.pending||p.cash>=0||!GROUPS[a.g]||partnerIn(G,a.g,seat)<0) return false;
+      sellPart(G,p,a.g); if(!G.chrikaOffer) settle(G); return true;}
+    case 'chrikaKick':{ // house rule "chrika": buy out a partner marked Gheddar
+      if(!isCur||!free||G.pending||!(G.phase==='roll'||G.phase==='end')||!GROUPS[a.g]||!canKick(G,seat,a.g)) return false;
+      const o=G.players[partnerIn(G,a.g,seat)]; if(p.cash<partPrice(G,a.g,o.id)) return false;
+      buyPart(G,a.g,o,p,'chrikaKick'); return true;}
     case 'chrikaReply':{
       const o=G.chrikaOffer; if(!o||o.to!==seat) return false;
       const wasRoll=G.phase==='roll';
       G.chrikaOffer=null;
+      if(o.kind==='sell'){
+        const from=G.players[o.from];
+        if(a.accept&&p.cash>=partPrice(G,o.g,from.id)){buyPart(G,o.g,from,p,'chrikaSold'); payDebts(G,from);}
+        else{if(!a.accept) log(G,'chrikaSellNo',{p:p.name,o:from.name,g:o.g}); bankPart(G,from,o.g);}
+        settle(G); return true;}
       if(!a.accept){log(G,'chrikaRefuse',{p:p.name,g:o.g}); if(!wasRoll) settle(G); return true;}
       if(o.kind==='form'){
         if(chrikaCandidate(G,o.from,o.g)===o.to){
@@ -476,36 +537,21 @@ function applyCore(G: Game,seat: number,a: Action){
       if(!wasRoll) settle(G); return true;}
     case 'chrikaCancel':{
       if(!G.chrikaOffer||G.chrikaOffer.from!==seat) return false;
+      if(G.chrikaOffer.kind==='sell'&&!(isCur&&p.human)) return false;   // the game made this offer: a debt is waiting on it
       G.chrikaOffer=null; log(G,'withdraw',{p:p.name}); return true;}
-    case 'ghedr':{ // house rule "chrika": Hybrid L'Ghedr — 7+ escape roll nets 70% (+10% Daret, city to bank); 2–6 busted hands city to partner!
+    case 'ghedr':{ // house rule "chrika": L'Ghedr — both partners roll, and the higher takes the whole city; a tie goes to the partner
       if(!canGhedr(G,seat,a.g)) return false;
-      const ch=chrikaOf(G,a.g)!; const victim=ch.a===seat?ch.b:ch.a;
-      const {keep,daretCut}=chrikaValue(G,a.g);
-      const d1=rnd6(), d2=rnd6(), tot=d1+d2;
-      G.dice=[d1,d2];
-      A(G,{k:'dice',d:[d1,d2],pid:seat,ghedr:true});
-      G.chrikas=(G.chrikas||[]).filter(c=>c.g!==a.g);
-      p.gheddar=true;
-      p.ghedrVictims=Array.from(new Set([...(p.ghedrVictims||[]),victim]));
+      const other=partnerIn(G,a.g,seat), o=G.players[other], mine: [number,number]=[rnd6(),rnd6()], theirs: [number,number]=[rnd6(),rnd6()];
+      const n=mine[0]+mine[1], m=theirs[0]+theirs[1], won=n>m;
+      A(G,{k:'dice',d:mine,pid:seat,ghedr:true}); A(G,{k:'dice',d:theirs,pid:other,ghedr:true});
+      G.dice=theirs;
+      p.gheddar=true; p.ghedrVictims=[other];
+      takeCity(G,a.g,won?seat:other);
+      log(G,won?'ghedrWon':'ghedrLost',{p:p.name,o:o.name,g:a.g,n,m});
+      if(won){A(G,{k:'fx',f:'ghedrWon',pid:seat,to:other,g:a.g}); return true;}   // their turn goes on where it was
       jumpTo(G,p,boardOf(G).jail,'jail');
       p.inJail=true; p.jailTurns=0; G.rollAgain=false; G.doubles=0;
-      if(tot>=GHEDR_TARGET){
-        groupIdx(a.g,G).forEach(i=>{G.props[i]={owner:-1,houses:0,mort:false};});
-        p.cash+=keep;
-        const seized=G.settings.daret?daretCut:0;
-        if(seized>0) G.daret+=seized;
-        if(p.loan&&p.loan>0){
-          const claw=Math.min(p.loan,Math.max(0,p.cash));
-          if(claw>0){p.cash-=claw; p.loan-=claw; log(G,'ghedrClawback',{p:p.name,a:claw});}
-        }
-        payDebts(G,p);
-        log(G,'ghedr',{p:p.name,o:G.players[victim].name,g:a.g,a:keep,d:seized,d1,d2,tot});
-        A(G,{k:'fx',f:'ghedr',pid:seat,to:victim,amt:keep,g:a.g});
-      } else {
-        groupIdx(a.g,G).forEach(i=>{G.props[i].owner=victim; G.props[i].mort=false;});
-        log(G,'ghedrBusted',{p:p.name,o:G.players[victim].name,g:a.g,d1,d2,tot});
-        A(G,{k:'fx',f:'ghedrBusted',pid:seat,to:victim,g:a.g});
-      }
+      A(G,{k:'fx',f:'ghedrLost',pid:seat,to:other,g:a.g});
       settle(G); return true;}
   }
   return false;

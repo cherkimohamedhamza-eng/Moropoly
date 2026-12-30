@@ -5,13 +5,14 @@ import {amHost, dispatch, hostAct} from '../app/authority';
 import {hostOnline, onlineCids} from '../app/online';
 import {app, inDiscord} from '../app/state';
 import {GHEDR_UNLOCK_ROUND, LOAN_MAX, LOAN_RATE, LOAN_STEP, RAIL_RENT, RIAD_PREMIUM, SHUFA_MARKUP, boardOf} from '../engine/data';
-import {canBuild, canGhedr, canMort, canRiad, canSell, canShufa, canUnmort, chrikaCandidates, interestOn, jailFine, netWorth, rentFor, riadCost, rideTargets} from '../engine/engine';
+import {canBuild, canGhedr, canKick, canMort, canRiad, canSell, canShufa, canUnmort, chrikaCandidates, interestOn, jailFine, netWorth, rentFor, riadCost, rideTargets} from '../engine/engine';
 import type {Game} from '../engine/types';
-import {chrikaOf, chrikaValue, colorOf, ghedrProgress, groupIdx, hasCityRights, houseCost, ownedBy, priceOf, unmortCost} from '../engine/util';
+import {buildCost, chrikaOf, chrikaPremium, colorOf, ghedrProgress, groupIdx, hasCityRights, houseCost, ownedBy, priceOf, unmortCost} from '../engine/util';
 import {cityN, fmt, spN, t, tl} from '../i18n/core';
 import {goHome} from '../ui/home';
 import {layoutPawns} from '../ui/board';
 import {tableView, toggleView} from '../ui/tableview';
+import {PremiumNote} from './Windows';
 import {openAuction, openChrika, openChrikaReply, openConfirmBankrupt, openDeed, openGameOver, openGhedr, openGuide, openSeat, openTrade, openTradeReply} from '../ui/modals';
 import {sfx} from '../ui/music';
 import {iControl, mySeats, setTab} from '../ui/render';
@@ -142,9 +143,9 @@ export function buildTurnState(G: Game, onOpenDeeds = () => setTab('deeds')) {
     const share = co.shareFrom ?? 50;
     status = co.kind === 'form'
       ? <Rich k="tc.chrikaOffer" p={{p: G.players[co.from].name, o: G.players[co.to].name, g: cityN(co.g), n: String(share), m: String(100 - share)}} />
-      : <Rich k="tc.chrikaExitOffer" p={{p: G.players[co.from].name, o: G.players[co.to].name, g: cityN(co.g)}} />;
+      : <Rich k={co.kind === 'sell' ? 'tc.chrikaSellOffer' : 'tc.chrikaExitOffer'} p={{p: G.players[co.from].name, o: G.players[co.to].name, g: cityN(co.g)}} />;
     if (iControl(co.to)) primary.push({key: 'creply', cls: 'red', label: t('btn.seeOffer'), onClick: openChrikaReply});
-    if (iControl(co.from)) sub.push({key: 'ccancel', cls: 'ghost', label: t('btn.withdraw'), onClick: () => dispatch({t: 'chrikaCancel'}, co.from)});
+    if (iControl(co.from) && (co.kind !== 'sell' || co.from === G.cur)) sub.push({key: 'ccancel', cls: 'ghost', label: t('btn.withdraw'), onClick: () => dispatch({t: 'chrikaCancel'}, co.from)});
   } else if (G.auction) {
     const a = G.auction;
     status = <Rich k="tc.dlala" p={{s: spN(a.idx), a: fmt(a.high), by: a.highBidder >= 0 ? t('tc.by', {p: G.players[a.highBidder].name}) : ''}} />;
@@ -156,7 +157,7 @@ export function buildTurnState(G: Game, onOpenDeeds = () => setTab('deeds')) {
       primary.push({key: 'deeds', cls: 'gold', label: t('btn.myDeeds'), onClick: onOpenDeeds});
       sub.push({key: 'trade', cls: 'ghost', label: t('btn.tbadel'), onClick: openTrade});
       if (G.settings.chrika && (G.chrikas || []).some(c => c.a === p.id || c.b === p.id)) {
-        sub.push({key: 'chrika', cls: 'gold', label: t('btn.chrika'), onClick: openChrika});
+        sub.push({key: 'chrika', cls: 'gold', label: t('btn.chrikaSellGo'), onClick: openChrika});
       }
       sub.push({key: 'bankrupt', cls: 'danger', label: t('btn.bankrupt'), onClick: openConfirmBankrupt});
     }
@@ -262,6 +263,7 @@ function logTone(l: unknown): string {
 
 export function TurnCard() {
   useRefresh();
+  const [openPid, setOpenPid] = useState(-1);   // the compact player card opened by a tap
   const G = playingGame();
   useEffect(() => {
     syncSideBody(!!G);
@@ -281,23 +283,28 @@ export function TurnCard() {
     || (!!G.settings.chrika && (G.ghedrOpen || chrikaCandidates(G, myPid).length > 0))
   );
   const view = app.tab === 'deeds' || app.tab === 'book' || (app.tab === 'deals' && hasDeals) ? app.tab : 'log';
+  const many = G.players.length > 4;            // smaller player cards, to leave room for the tabs under them
   const chOn = !!G.settings.chrika;
   const chCount = (G.chrikas || []).length;
   const gp = chOn ? ghedrProgress(G) : null;
 
   return (
     <div className="sb-root sb-hud">
-      {/* Compact 2x2 Live Player Scoreboard */}
-      <div className="hud-pgrid">
+      {/* Live player scoreboard, two to a row */}
+      <div className={`hud-pgrid${many ? ' many' : ''}`}>
         {G.players.map(pl => {
           const ow = ownedBy(G, pl.id).sort((a, b) => a - b);
           const cur = pl.id === G.cur;
-          const hostControl = amHost() && pl.cid && pl.cid !== app.myCid && !pl.bankrupt && !G.over;
+          const open = !many || openPid === pl.id;
+          const away = !pl.human || !(on && pl.cid && on.has(pl.cid));
+          const hostControl = amHost() && pl.cid && pl.cid !== app.myCid && !pl.bankrupt && !G.over && (open || away);
+          const where = pl.bankrupt ? t('st.bankrupt') : pl.inJail ? t('st.inJail') : spN(pl.pos, G);
           return (
             <div
               key={pl.id}
-              className={`hud-p${cur ? ' act' : ''}${pl.bankrupt ? ' out' : ''}`}
-              title={`${pl.name} · ${t('st.worth', {a: fmt(netWorth(G, pl))})}`}
+              className={`hud-p${cur ? ' act' : ''}${pl.bankrupt ? ' out' : ''}${many && open ? ' open' : ''}`}
+              title={`${pl.name} · ${where} · ${t('st.worth', {a: fmt(netWorth(G, pl))})}`}
+              onClick={many ? () => setOpenPid(open ? -1 : pl.id) : undefined}
             >
               <Coin token={pl.token} style={{boxShadow: `0 0 0 2.5px ${pl.color}`}} />
               <div className="hud-pm">
@@ -314,10 +321,11 @@ export function TurnCard() {
                   )}
                 </div>
                 <div className="hud-cs">{fmt(pl.cash)}</div>
-                <div className="hud-loc">
-                  {pl.bankrupt ? t('st.bankrupt') : pl.inJail ? t('st.inJail') : spN(pl.pos, G)}
-                  {pl.loan ? ` · -${fmt(pl.loan)}` : ''}
-                </div>
+                {(open || pl.bankrupt || pl.inJail || pl.loan) && (
+                  <div className="hud-loc">
+                    {[(open || pl.bankrupt || pl.inJail) && where, pl.loan && `-${fmt(pl.loan)}`].filter(Boolean).join(' · ')}
+                  </div>
+                )}
                 {ow.length > 0 && (
                   <div className="hud-pips">
                     {ow.slice(0, 8).map(i => (
@@ -326,7 +334,7 @@ export function TurnCard() {
                   </div>
                 )}
                 {hostControl && (
-                  <button className="hud-handoff" onClick={() => hostAct({op: 'bot', seat: pl.id})}>
+                  <button className="hud-handoff" onClick={e => { e.stopPropagation(); hostAct({op: 'bot', seat: pl.id}); }}>
                     {pl.human ? t('btn.letBot') : t('btn.handBack')}
                   </button>
                 )}
@@ -573,7 +581,6 @@ function ChrikaSummary({G, pid, can}: {G: Game; pid: number; can: boolean}) {
       {mine.map(c => {
         const other = c.a === pid ? c.b : c.a;
         const myShare = c.a === pid ? c.shareA : 100 - c.shareA;
-        const {keep} = chrikaValue(G, c.g);
         const canBetray = can && canGhedr(G, pid, c.g);
         const col = colorOf(groupIdx(c.g, G)[0], G);
         return (
@@ -587,9 +594,10 @@ function ChrikaSummary({G, pid, can}: {G: Game; pid: number; can: boolean}) {
             <div className="ch-splitbar"><i style={{width: `${myShare}%`, background: col}} /></div>
             {canBetray && (
               <button className="ch-betray" onClick={() => openGhedr(c.g)}>
-                🎲 {t('btn.ghedrGo', {a: fmt(keep)})}
+                🎲 {t('btn.ghedrGo')}
               </button>
             )}
+            {can && canKick(G, pid, c.g) && <button className="ch-betray" onClick={openChrika}>⛔ {t('badge.gheddar')} · {G.players[other].name}</button>}
           </div>
         );
       })}
@@ -633,11 +641,17 @@ function DeedsTab({G}: {G: Game}) {
       </>
     );
   }
+  const shared = (G.chrikas || []).some(c => c.a === pid || c.b === pid), prem = Math.round(chrikaPremium(G) * 100);
   const act = (ty: 'build' | 'riad' | 'sell' | 'mort' | 'unmort', i: number) => dispatch({t: ty, i}, pid);
   return (
     <>
       {shufa}
-      <div className="muted" style={{fontSize: 12.5, marginBottom: 8}}>{can ? t('dd.help', {n: Math.round(RIAD_PREMIUM * 100)}) : t('dd.notTurn', {p: p.name})}</div>
+      <details className="dd-how">
+        <summary><i>?</i>{t('dd.how')}{shared && prem > 0 && <b>🏗️ {t('btn.chrika')} +{prem}%</b>}</summary>
+        <p>{t('dd.help', {n: Math.round(RIAD_PREMIUM * 100)})}</p>
+        {shared && <PremiumNote G={G} />}
+        {!can && <p>{t('dd.notTurn', {p: p.name})}</p>}
+      </details>
       <div className="deeds">
         {owned.map(i => {
           const s = boardOf(G).spaces[i], pr = G.props[i];
@@ -668,7 +682,7 @@ function DeedsTab({G}: {G: Game}) {
               <div className="acts">
                 {prop && full && (
                   <>
-                    {pr.houses < 5 && <DeedAct label={pr.houses === 4 ? t('btn.addRiad') : t('btn.addDar')} amt={fmt(houseCost(i, G))} off={!(can && canBuild(G, i, pid))} on={() => act('build', i)} />}
+                    {pr.houses < 5 && <DeedAct label={pr.houses === 4 ? t('btn.addRiad') : t('btn.addDar')} amt={fmt(buildCost(i, G))} off={!(can && canBuild(G, i, pid))} on={() => act('build', i)} />}
                     {G.settings.riadNow !== false && pr.houses < 5 && !(pr.houses >= 4 && myGroup.every(j => G.props[j].houses >= 4)) &&
                       <DeedAct cls="gold" label={t('btn.riadNow')} amt={fmt(riadCost(G, i))} off={!(can && canRiad(G, i, pid))} on={() => act('riad', i)} />}
                     {!ch && pr.houses > 0 && <DeedAct cls="plus" label={t('btn.sell')} amt={'+' + fmt(houseCost(i, G) / 2)} off={!(can && canSell(G, i, pid))} on={() => act('sell', i)} />}

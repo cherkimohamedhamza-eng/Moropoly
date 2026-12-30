@@ -2,10 +2,10 @@
 // 0 Al Inṭilāq · 1 Sidi Moussa (400) · 3 Tabriket (450) · 4 Impôts (2,000 tax) · 5 Tanger TGV (station)
 // 6, 8, 9 Chefchaouen · 10 3okacha · 12 ONEE (utility) · 20 Qahwa · 28 Maroc Telecom (utility)
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { actorOf, apply, billFor, canBuild, canGhedr, canRide, rideTargets, canSell, canShufa, chrikaCandidate, freshGame, goBankrupt, interestOn, jailFine, land, netWorth, pay, rentFor, shufaPrice } from '../src/engine/engine';
+import { actorOf, apply, billFor, billRate, canBuild, canGhedr, canKick, canRide, rideTargets, canSell, canShufa, chrikaCandidate, freshGame, goBankrupt, interestOn, jailFine, land, netWorth, pay, rentFor, riadCost, settle, shufaPrice } from '../src/engine/engine';
 import { botDecide } from '../src/engine/bots';
-import { BILL_DAR, BILL_RIAD, FAIR_STEP, GRAND_BOARD, GROUPS, LOAN_MAX, RAIL_RENT, RAIL_SIDE, RAILS, RIAD_PREMIUM, SHUFA_FROM, SP, SP_GRAND, START_CASH } from '../src/engine/data';
-import { chrikaOf, chrikaValue, isOwnable, range, unmortCost } from '../src/engine/util';
+import { BILL_RATES, FAIR_STEP, GRAND_BOARD, GROUPS, LOAN_MAX, RAIL_RENT, RAIL_SIDE, RAILS, RIAD_PREMIUM, SHUFA_FROM, SP, SP_GRAND, START_CASH } from '../src/engine/data';
+import { buildCost, chrikaOf, chrikaValue, isOwnable, partPrice, range, unmortCost } from '../src/engine/util';
 import type { Game, Settings } from '../src/engine/types';
 
 const NAMES = ['Hamza', 'Salma', 'Youssef', 'Imane'];
@@ -154,14 +154,37 @@ describe('optional house rule: utility bills', () => {
     G.players[0].pos = 38;
     return G;
   };
-  it('charges a player passing Al Inṭilāq for their dars and riads, paid to each utility’s owner', () => {
+  // Salé: a dar costs 500, so two dars and a riad (five more) cost 3,500
+  it('charges a player passing Al Inṭilāq a share of what their buildings cost, paid to each utility’s owner', () => {
     const G = setup();
-    expect(billFor(G, G.players[0])).toBe(2 * BILL_DAR + BILL_RIAD);
+    expect(billFor(G, G.players[0], 12)).toBe(3500 * BILL_RATES[0]);
     dice([2, 3]);
     apply(G, 0, { t: 'roll' });
-    expect(G.players[0].cash).toBe(START_CASH + 2000 - (2 * BILL_DAR + BILL_RIAD));
-    expect(G.players[1].cash).toBe(START_CASH + 2 * BILL_DAR + BILL_RIAD);
+    expect(G.players[0].cash).toBe(START_CASH + 2000 - 70);
+    expect(G.players[1].cash).toBe(START_CASH + 70);
     expect(G.players[2].cash).toBe(START_CASH);
+  });
+  it('raises the rate each time the owner passes Al Inṭilāq, up to the last one, but not while mortgaged', () => {
+    const G = setup();
+    for (const rate of [...BILL_RATES.slice(1), BILL_RATES.at(-1)]) {
+      G.cur = 1; G.phase = 'roll'; G.players[1].pos = 37; G.auction = null; G.pending = null;
+      dice([1, 3]);
+      apply(G, 1, { t: 'roll' });
+      expect(billRate(G, 12)).toBe(rate);
+    }
+    expect(billFor(G, G.players[0], 12)).toBe(350);
+    G.cur = 2; G.phase = 'roll'; G.players[2].pos = 37; G.pending = null;
+    dice([1, 3]);
+    apply(G, 2, { t: 'roll' });
+    expect(billRate(G, 28)).toBe(BILL_RATES[0]);
+  });
+  it('starts again at the first rate when a utility changes hands', () => {
+    const G = setup(); G.cur = 1; G.props[12].lv = 3;
+    apply(G, 1, { t: 'trade', to: 0, give: [12], cashGet: 100 });
+    expect(billRate(G, 12)).toBe(BILL_RATES[3]);   // only offered so far
+    apply(G, 0, { t: 'tradeReply', accept: true });
+    expect(G.props[12].owner).toBe(0);
+    expect(billRate(G, 12)).toBe(BILL_RATES[0]);
   });
   it('sends no bill to a player for their own utility, or when the rule is off', () => {
     const G = setup(); own(G, 0, 12);
@@ -741,13 +764,13 @@ describe('Grand 52-square board', () => {
 
     // Passing Al Inṭilāq wraps at 52 and pays bills to all 3 owned utilities
     own(G, 0, 1, 3, 4);
-    G.props[1].houses = 1; // 1 dar = 250 DH per utility -> 750 DH total to player 1
+    G.props[1].houses = 4; // four dars at 500 DH -> 2% is 40 DH per utility
     G.players[0].pos = 50;
     const before1 = G.players[1].cash;
     dice([1, 2]); // lands on 1 (own property), passes 52
     apply(G, 0, { t: 'roll' });
     expect(G.players[0].pos).toBe(1);
-    expect(G.players[1].cash).toBe(before1 + 3 * BILL_DAR);
+    expect(G.players[1].cash).toBe(before1 + 3 * 40);
   });
 
   it('charges Péage tax (1,500 DH) into Daret and sends Go to 3okacha to square 13', () => {
@@ -791,6 +814,40 @@ describe('Grand 52-square board', () => {
 
 describe('Chrika & L’Ghedr', () => {
   const chrikaGame = (n = 3, extra: Partial<Settings> = {}) => game(n, { board: 'grand', chrika: true, ...extra }, true);
+  /** players 0 and 1 share Salé (0 has 1 and 3, 1 has 4) */
+  const pact = (n = 3, extra: Partial<Settings> = {}) => {
+    const G = chrikaGame(n, extra); own(G, 0, 1, 3); own(G, 1, 4);
+    G.chrikas = [{ g: 'brown', a: 0, b: 1, shareA: 50 }];
+    return G;
+  };
+
+  it('charges up to three times the price to build in a shared city, less with every property sold', () => {
+    const G = pact(), all = Object.keys(G.props).map(Number), n = all.length, dar = 500;
+    const at = (left: number) => Math.round(dar * (1 + 2 * left / n) / 10) * 10;
+    expect(buildCost(1, G)).toBe(at(n - 3));
+    const cash = G.players[0].cash;
+    expect(apply(G, 0, { t: 'build', i: 1 })).toBe(true);
+    expect(G.players[0].cash).toBe(cash - at(n - 3));
+    expect(riadCost(G, 3)).toBe(5 * at(n - 3) * (1 + RIAD_PREMIUM));
+    expect(partPrice(G, 'brown', 0)).toBe((400 + 450 + dar) * 0.8);       // the extra is not part of its value
+    G.players[0].cash = at(n - 3) - 10;
+    expect(canBuild(G, 3, 0)).toBe(false);
+    own(G, 2, ...all.filter(i => G.props[i].owner < 0).slice(0, 10));
+    expect(buildCost(1, G)).toBe(at(n - 13));
+    own(G, 2, ...all.filter(i => G.props[i].owner < 0));
+    expect(buildCost(1, G)).toBe(dar);
+  });
+  it('charges the normal price to a player who owns the whole city alone, also after taking it over', () => {
+    const G = chrikaGame(3); own(G, 0, 1, 3, 4);
+    expect(buildCost(1, G)).toBe(500);
+    const H = pact(); H.ghedrOpen = true;
+    dice([6, 6], [1, 1]);
+    apply(H, 0, { t: 'ghedr', g: 'brown' });
+    expect(buildCost(1, H)).toBe(500);
+    const cash = H.players[0].cash;
+    apply(H, 0, { t: 'build', i: 1 });
+    expect(H.players[0].cash).toBe(cash - 500);
+  });
 
   it('forms a shared-city Chrika, unlocks building, gives free stay, splits outsider rent, and locks streets', () => {
     const G = chrikaGame(3);
@@ -835,7 +892,7 @@ describe('Chrika & L’Ghedr', () => {
     apply(G, 1, { t: 'chrikaReply', accept: true });
     apply(G, 0, { t: 'build', i: 1 }); // +500 by player 0 -> player 0 invested 1350, player 1 invested 500, total = 1850
     // 80% = 1480 -> player 0 gets 1080, player 1 gets 400
-    expect(chrikaValue(G, 'brown')).toMatchObject({ total: 1850, payout: 1480, keep: 1300, daretCut: 180 });
+    expect(chrikaValue(G, 'brown')).toEqual({ total: 1850, payout: 1480 });
 
     const before0 = G.players[0].cash, before1 = G.players[1].cash;
     expect(apply(G, 0, { t: 'chrikaExit', g: 'brown' })).toBe(true);
@@ -847,7 +904,7 @@ describe('Chrika & L’Ghedr', () => {
     expect(G.players[1].cash).toBe(before1 + 400);
   });
 
-  it('unlocks L’Ghedr at 75% claimed OR Round 8, succeeds on 7+ (70% + 10% Daret + loan clawback), and applies full Gheddar curse', () => {
+  it('unlocks L’Ghedr at 75% claimed OR Round 8, and the higher roll takes the whole city, with the full Gheddar curse', () => {
     const G = chrikaGame(3, { credit: true, daret: true });
     own(G, 0, 1, 3);
     own(G, 1, 4);
@@ -868,23 +925,22 @@ describe('Chrika & L’Ghedr', () => {
     expect(apply(G, 0, { t: 'buy' })).toBe(true);
     expect(G.ghedrOpen).toBe(true);
 
-    // Give player 0 an existing 500 DH bank loan to verify blacklist clawback on heist
-    G.players[0].loan = 500;
-    // Salé total = 400+450+500 = 1350 -> 80% = 1080, 70% keep = 950, 10% daretCut = 130
-    const before0 = G.players[0].cash, beforeDaret = G.daret;
-    dice([4, 3]); // 7 -> Escape succeeds!
+    G.props[4].houses = 2;
+    const cash = G.players.map(p => p.cash), pos = G.players[0].pos, phase = G.phase;
+    dice([4, 3], [3, 3]); // 7 against 6
     expect(apply(G, 0, { t: 'ghedr', g: 'brown' })).toBe(true);
-    expect(G.players[0].cash).toBe(before0 + 950 - 500); // 950 heist minus 500 loan clawback
-    expect(G.players[0].loan).toBe(0);
-    expect(G.daret).toBe(beforeDaret + 130);
-    expect(G.players[0]).toMatchObject({ inJail: true, pos: GRAND_BOARD.jail, gheddar: true, ghedrVictims: [1] });
-    expect([G.props[1].owner, G.props[3].owner, G.props[4].owner]).toEqual([-1, -1, -1]);
+    expect([1, 3, 4].map(i => G.props[i].owner)).toEqual([0, 0, 0]);
+    expect(G.props[4].houses).toBe(2);                     // buildings included
+    expect(G.players.map(p => p.cash)).toEqual(cash);      // no money moves
+    expect(G.players[0]).toMatchObject({ inJail: false, pos, gheddar: true, ghedrVictims: [1] });
+    expect(G.phase).toBe(phase);
+    expect(chrikaOf(G, 'brown')).toBeUndefined();
 
     // Gheddar curse checks:
     // 1) 3x jail bail (1,500 DH)
     expect(jailFine(G, 0)).toBe(1500);
     // 2) Collects 0 rent while jailed (even though jailRent is default on)
-    own(G, 0, 7);
+    own(G, 0, 7); G.players[0].inJail = true;
     const p2Before = G.players[2].cash;
     G.players[2].pos = 7;
     land(G, G.players[2]);
@@ -910,7 +966,7 @@ describe('Chrika & L’Ghedr', () => {
     expect(chrikaCandidate(G, 0, 'lblue')).toBe(-1);
   });
 
-  it('unlocks L’Ghedr at Round 8 even if <75% owned, and busts on 2–6 handing the entire city monopoly to the victim', () => {
+  it('unlocks L’Ghedr at Round 8 even if <75% owned, and a tie hands the whole city to the partner', () => {
     const G = chrikaGame(3);
     own(G, 0, 1, 3);
     own(G, 1, 4);
@@ -927,9 +983,9 @@ describe('Chrika & L’Ghedr', () => {
     expect(G.round).toBe(8);
     expect(G.ghedrOpen).toBe(true);
 
-    // Player 0 gambles on L'Ghedr and rolls 2+4 = 6 -> BUSTED!
+    // Player 0 tries L'Ghedr: 6 against 6
     const before0 = G.players[0].cash;
-    dice([2, 4]);
+    dice([2, 4], [3, 3]);
     expect(apply(G, 0, { t: 'ghedr', g: 'brown' })).toBe(true);
     expect(G.players[0].cash).toBe(before0); // 0 DH payout
     expect(G.players[0]).toMatchObject({ inJail: true, pos: GRAND_BOARD.jail, gheddar: true, ghedrVictims: [1] });
@@ -938,6 +994,117 @@ describe('Chrika & L’Ghedr', () => {
     expect(G.props[3]).toMatchObject({ owner: 1, houses: 0, mort: false });
     expect(G.props[4]).toMatchObject({ owner: 1, houses: 0, mort: false });
     expect(chrikaOf(G, 'brown')).toBeUndefined();
+  });
+
+  it('lets a player roll before their turn’s dice, and still take the turn, after winning L’Ghedr', () => {
+    const G = pact(); G.ghedrOpen = true;
+    dice([6, 6], [1, 1]);
+    expect(apply(G, 0, { t: 'ghedr', g: 'brown' })).toBe(true);
+    expect(G.phase).toBe('roll');
+    dice([1, 3]);
+    expect(apply(G, 0, { t: 'roll' })).toBe(true);
+  });
+
+  it('allows L’Ghedr once a game, and lets the traitor’s other partners buy them out at 80%', () => {
+    const G = pact(4); G.ghedrOpen = true;
+    own(G, 0, 7); own(G, 2, 9, 10, 12); G.props[7].houses = 3;            // Chefchaouen, shared with player 2
+    G.chrikas!.push({ g: 'lblue', a: 0, b: 2, shareA: 50 });
+    expect(canKick(G, 2, 'lblue')).toBe(false);
+    dice([1, 1], [6, 6]);
+    apply(G, 0, { t: 'ghedr', g: 'brown' });
+    expect(canGhedr(G, 0, 'lblue')).toBe(false);
+    expect(apply(G, 0, { t: 'ghedr', g: 'lblue' })).toBe(false);
+    expect(chrikaOf(G, 'lblue')).toBeDefined();                            // it goes on until the partner decides
+
+    expect(apply(G, 2, { t: 'chrikaKick', g: 'lblue' })).toBe(false);      // not their turn yet
+    G.cur = 2; G.phase = 'roll';
+    const price = partPrice(G, 'lblue', 0);
+    expect(price).toBe((600 + 3 * 500) * 0.8);
+    expect(apply(G, 0, { t: 'chrikaKick', g: 'lblue' })).toBe(false);
+    const [c0, c2] = [G.players[0].cash, G.players[2].cash];
+    G.players[2].cash = price - 10;
+    expect(apply(G, 2, { t: 'chrikaKick', g: 'lblue' })).toBe(false);
+    G.players[2].cash = c2;
+    expect(apply(G, 2, { t: 'chrikaKick', g: 'lblue' })).toBe(true);
+    expect(G.props[7]).toMatchObject({ owner: 2, houses: 3 });
+    expect([G.players[0].cash, G.players[2].cash]).toEqual([c0 + price, c2 - price]);
+    expect(chrikaOf(G, 'lblue')).toBeUndefined();
+    expect(G.phase).toBe('roll');
+  });
+
+  describe('a partner in debt', () => {
+    /** player 0 (850 of streets and a riad: 3,350) owes player 2 2,000 and has nothing else */
+    const inDebt = (extra: Partial<Settings> = {}) => {
+      const G = pact(4, extra); G.props[1].houses = 5; G.props[4].houses = 5; G.phase = 'end';
+      G.players[0].cash = 0; pay(G, G.players[0], 2, 2000, 'rent');
+      return G;
+    };
+    it('sells their part to the other partner at 80%, pays the debt and stays in the game', () => {
+      const G = inDebt(), price = 2680;
+      expect(partPrice(G, 'brown', 0)).toBe(price);
+      expect(apply(G, 0, { t: 'chrikaSell', g: 'brown' })).toBe(true);
+      expect(actorOf(G)).toBe(1);
+      expect(apply(G, 0, { t: 'chrikaCancel' })).toBe(true);               // on their own turn they may think again
+      expect(actorOf(G)).toBe(0);
+      apply(G, 0, { t: 'chrikaSell', g: 'brown' });
+      expect(apply(G, 1, { t: 'chrikaReply', accept: true })).toBe(true);
+      expect([1, 3, 4].map(i => G.props[i].owner)).toEqual([1, 1, 1]);
+      expect(G.props[1].houses).toBe(5);
+      expect(G.players.map(p => p.cash)).toEqual([price - 2000, START_CASH - price, START_CASH + 2000, START_CASH]);
+      expect(G.phase).toBe('end');
+    });
+    it('gets 50% from the bank when the partner refuses, and the streets are auctioned one by one to the others', () => {
+      const G = inDebt();
+      apply(G, 0, { t: 'chrikaSell', g: 'brown' });
+      apply(G, 1, { t: 'chrikaReply', accept: false });
+      expect(G.players[0].cash).toBe(3350 * 0.5 + 5 - 2000);               // 1,680: still 320 short
+      expect(G.auction).toMatchObject({ idx: 1, bidders: [1, 2, 3] });
+      expect(G.props[1]).toEqual({ owner: -1, houses: 0, mort: false });
+      expect(G.props[4]).toMatchObject({ owner: 1, houses: 5 });           // the partner keeps theirs
+      apply(G, 1, { t: 'bid', inc: 100 }); apply(G, 2, { t: 'pass' }); apply(G, 3, { t: 'pass' });
+      expect(G.props[1].owner).toBe(1);
+      expect(G.auction).toMatchObject({ idx: 3 });
+      for (const k of [1, 2, 3]) apply(G, k, { t: 'pass' });
+      expect(G.props[3].owner).toBe(-1);
+      expect(G.auction).toBeNull();
+      expect(actorOf(G)).toBe(0);                                          // back to player 0, still in debt
+    });
+    it('goes straight to the bank when the partner cannot pay, with no auction if that rule is off', () => {
+      const G = inDebt({ dlala: false }); G.players[1].cash = 100;
+      apply(G, 0, { t: 'chrikaSell', g: 'brown' });
+      expect(G.chrikaOffer).toBeFalsy();
+      expect(G.auction).toBeNull();
+      expect([1, 3].map(i => G.props[i].owner)).toEqual([-1, -1]);
+    });
+    it('only sells while in debt', () => {
+      const G = pact();
+      expect(apply(G, 0, { t: 'chrikaSell', g: 'brown' })).toBe(false);
+    });
+    it('asks the partner before a computer player, or anyone declaring bankruptcy, is out', () => {
+      const G = inDebt();
+      expect(apply(G, 0, { t: 'bankrupt' })).toBe(true);
+      expect(G.players[0].bankrupt).toBe(false);
+      expect(G.chrikaOffer).toMatchObject({ kind: 'sell', from: 0, to: 1 });
+
+      const H = pact(4); H.props[1].houses = 5; H.players[0].human = false; H.players[0].cash = 0;
+      pay(H, H.players[0], 2, 2000, 'rent'); settle(H);
+      expect(H.chrikaOffer).toMatchObject({ kind: 'sell', from: 0, to: 1 });
+      expect(apply(H, 0, { t: 'chrikaCancel' })).toBe(false);
+      apply(H, 1, { t: 'chrikaReply', accept: true });
+      expect(H.players[0]).toMatchObject({ bankrupt: false, cash: 680 });
+    });
+    it('is out when even that is not enough, once the auctions are over', () => {
+      const G = inDebt(); pay(G, G.players[0], 2, 20000, 'rent');
+      apply(G, 0, { t: 'bankrupt' });
+      apply(G, 1, { t: 'chrikaReply', accept: false });
+      apply(G, 0, { t: 'bankrupt' });
+      while (G.auction) apply(G, actorOf(G), { t: 'pass' });
+      if (!G.players[0].bankrupt) apply(G, 0, { t: 'bankrupt' });
+      expect(G.players[0].bankrupt).toBe(true);
+      expect(G.cur).toBe(1);
+      expect(G.phase).toBe('roll');
+      expect(G.props[4]).toMatchObject({ owner: 1, houses: 5 });
+    });
   });
 
   it('auto-dissolves active Chrikas cleanly when only 2 players remain', () => {

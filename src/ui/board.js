@@ -1,5 +1,6 @@
 // Measuring the board, placing the pawns and turning the dice. The board itself is React (src/react/Board.tsx).
 import {app, noBoardFx} from '../app/state';
+import {boardOf} from '../engine/data';
 import {refresh} from '../react/store';
 import {showDice3d} from './dice3d';
 import {$} from './dom';
@@ -40,7 +41,9 @@ export function setDice(d,anim,speed=1){
   showDice3d(d,anim,speed);
 }
 export function cellBox(i){const c=$('c'+i); if(!c) return {x:0,y:0,w:0,h:0}; return {x:c.offsetLeft+c.offsetWidth/2,y:c.offsetTop+c.offsetHeight/2,w:c.offsetWidth,h:c.offsetHeight};}
-export function pawnSize(){const b=$('board'); if(!b) return 30; const w=b.offsetWidth, g=app.V?.settings?.board==='grand'; return w*(w<480?(g?0.048:0.06):(g?0.039:0.047));}
+/** the flat board on a computer: stretched to fill the space beside the panel (styles.css, "WIDE BOARD") */
+const wideBoard=b=>innerWidth>1000&&!b.closest('.board-box.table');
+export function pawnSize(){const b=$('board'); if(!b) return 30; const w=wideBoard(b)?Math.min(b.offsetWidth,b.offsetHeight*1.12):b.offsetWidth, g=app.V?.settings?.board==='grand'; return w*(w<480?(g?0.048:0.06):(g?0.039:0.047));}
 export function syncDpos(){app.dpos={}; if(app.V&&app.V.players) app.V.players.forEach(p=>app.dpos[p.id]=p.pos);}
 /* Where a pawn stands. Pieces are standing figures on a round base as wide as the pawn's box, so pieces sharing a
    square are set out in rows, side by side, and all shrunk by the same factor `k` until they fit the square. Of the
@@ -52,9 +55,20 @@ export function slotXY(pid,pos){
   let cols=1, rows=1, k=0;
   for(let c=n;c>=1;c--){const r=Math.ceil(n/c), fit=Math.min(1,b.w*.96/(c*s*ACROSS),b.h*.82/((r-1)*s*DOWN+s)); if(fit>k+.001){cols=c; rows=r; k=fit;}}
   const col=i%cols, row=Math.floor(i/cols), inRow=row<rows-1?cols:n-cols*(rows-1);   // a shorter last row is centred
-  const cx=b.x+(col-(inRow-1)/2)*s*k*ACROSS, cy=b.y+b.h*.08+(row-(rows-1)/2)*s*k*DOWN;   // a little low: the figure rises above its base
+  const [dx,dy]=standAt(pos,b,cols*s*k*ACROSS);
+  const cx=b.x+dx+(col-(inRow-1)/2)*s*k*ACROSS, cy=b.y+dy+(row-(rows-1)/2)*s*k*DOWN;
   return {x:cx-s/2,y:cy-s/2,k,row};
 }
+/** how far from the middle of square `pos` its pawns stand, `wide` being how much room they take across. They stand a
+    little low, as the figures rise above their bases; on the wide board they stand on the picture, not on the name. */
+function standAt(pos,b,wide){
+  const el=$('board'), n=boardOf(app.V).side, side=Math.floor(pos/n);
+  if(!el||!wideBoard(el)||pos%n===0) return [0,b.h*.08];
+  if(side===0) return [0,-b.h*.12];                // bottom row: the name is under the picture
+  if(side===2) return [0,b.h*.36];                 // top row: the name is above it
+  const room=Math.max(0,Math.min(b.w*.2,(b.w-wide)/2)); return [side===1?room:-room,b.h*.08];
+}
+let watched=null;
 /** puts every pawn on its square (the pawns themselves are drawn by React, src/react/Board.tsx) */
 export function layoutPawns(){
   const layer=$('pawns'); if(!layer||!app.V||!app.V.players) return;
@@ -66,6 +80,7 @@ export function layoutPawns(){
     if(!el.style.transform){el.style.transition='none'; requestAnimationFrame(()=>{el.style.transition='';});}   // no glide in from the corner the first time
     el.style.transform=`translate(${x}px,${y}px) scale(${k.toFixed(3)})`; el.style.zIndex=String(1+row);
   });
+  const b=$('board'); if(b&&b!==watched){watched=b; new ResizeObserver(()=>{if(app.V&&app.V.status==='play'&&!app.playing&&!b.closest('.board-box.table')) layoutPawns();}).observe(b);}   // the board changed size: the pawns follow
   if(app.tableSync) app.tableSync();          // the 3D table (ui/table3d.js) starts with the first board and follows the pawns from here on
 }
 addEventListener('resize',()=>{clearTimeout(window.__rz); window.__rz=setTimeout(()=>{if(app.V&&app.V.status==='play') layoutPawns();},120);});

@@ -179,7 +179,7 @@ export function timerStamp(G: Table, now: number) {
   const sec = +((G.settings || {}).timer || 0);
   if (G.status !== 'play' || g.over || !sec) { g.tEnd = null; g.tk = null; g.tPause = null; return; }
   const a = actorOf(g), q = g.players[a], hum = !!(q && q.human && !q.bankrupt);
-  const k = hum ? [g.turn, g.phase, a, g.auction ? g.auction.turn + ':' + g.auction.high + ':' + g.auction.bidders.length : '', g.trade ? 1 : 0, g.chrikaOffer ? 1 : 0, (g.players[g.cur] || {cash: 0}).cash < 0 ? 1 : 0].join('|') : '';
+  const k = hum ? [g.turn, g.phase, a, g.auction ? g.auction.idx + ':' + g.auction.turn + ':' + g.auction.high + ':' + g.auction.bidders.length : '', g.trade ? 1 : 0, g.chrikaOffer ? g.chrikaOffer.kind + g.chrikaOffer.g : 0, (g.players[g.cur] || {cash: 0}).cash < 0 ? 1 : 0].join('|') : '';
   if (k !== g.tk) { g.tk = k; g.tEnd = hum ? now + sec * 1000 + TIMER_GRACE : null; g.tPause = null; }
   // writing a trade offer stops the clock, for up to DRAFT_MAX; meanwhile tEnd is when it would run out after all
   const drafting = hum && g.drafting === a;

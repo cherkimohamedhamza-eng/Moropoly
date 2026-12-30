@@ -52,7 +52,7 @@ export interface Player {
   loan?: number;
   /** the player has used their Shufa (house rule: shufa) */
   shufaUsed?: boolean;
-  /** permanent traitor mark after pulling L'Ghedr (house rule: chrika) */
+  /** permanent traitor mark after trying L'Ghedr, which a player can do once a game (house rule: chrika) */
   gheddar?: boolean;
   /** seat ids betrayed via L'Ghedr (they collect +25% revenge rent from this player) */
   ghedrVictims?: number[];
@@ -60,7 +60,13 @@ export interface Player {
   chrikaTried?: number;
 }
 
-export interface PropState { owner: number; houses: number; mort: boolean }
+export interface PropState {
+  owner: number;
+  houses: number;
+  mort: boolean;
+  /** utilities: how many times its owner has passed Al Inṭilāq with it, up to the top bill rate (house rule: bills) */
+  lv?: number;
+}
 
 export interface Settings {
   /* The rules added later are optional: a game saved before them, or started without them, plays as it always did.
@@ -110,8 +116,8 @@ export interface Auction { idx: number; bidders: number[]; turn: number; high: n
 export interface Trade { from: number; to: number; give: number[]; get: number[]; cashGive: number; cashGet: number }
 /** an active city partnership between players `a` and `b`; `shareA` is a's % of outsider rent (20..80) */
 export interface Chrika { g: GroupId; a: number; b: number; shareA: number }
-/** a pending Chrika proposal (forming a partnership or proposing a clean 50/50 exit) */
-export interface ChrikaOffer { kind: 'form' | 'exit'; g: GroupId; from: number; to: number; shareFrom?: number }
+/** a pending Chrika proposal: forming a partnership, a clean exit, or `from`, who is in debt, selling `to` their part */
+export interface ChrikaOffer { kind: 'form' | 'exit' | 'sell'; g: GroupId; from: number; to: number; shareFrom?: number }
 
 /** a log line as [key, params]; the view turns it into text in the viewer's language */
 export type LogEntry = [string, Record<string, unknown>];
@@ -147,7 +153,9 @@ export interface Game {
   chrikas?: Chrika[];
   /** pending Chrika proposal awaiting the partner's reply */
   chrikaOffer?: ChrikaOffer | null;
-  /** true once all ownable properties on the board have been bought (unlocks L'Ghedr for the rest of the game) */
+  /** streets the bank took from a partner in debt, waiting to be auctioned one after the other */
+  sales?: { idx: number; from: number }[];
+  /** true once L'Ghedr has unlocked, for the rest of the game */
   ghedrOpen?: boolean;
   /** the current player has the trade window open, writing an offer (stops the turn timer) */
   drafting?: number;
@@ -209,5 +217,9 @@ export type Action =
   | { t: 'chrikaReply'; accept?: boolean }
   /** house rule "chrika": withdraw a pending partnership or clean-exit offer */
   | { t: 'chrikaCancel' }
-  /** house rule "chrika": L'Ghedr — liquidate the entire city to the bank for 80%, flee to 3okacha as a Gheddar */
+  /** house rule "chrika": a player in debt sells their part of the city, to their partner or else to the bank */
+  | { t: 'chrikaSell'; g: GroupId }
+  /** house rule "chrika": buy out a partner marked Gheddar */
+  | { t: 'chrikaKick'; g: GroupId }
+  /** house rule "chrika": L'Ghedr — both partners roll; the higher takes the whole city, a tie goes to the partner */
   | { t: 'ghedr'; g: GroupId };

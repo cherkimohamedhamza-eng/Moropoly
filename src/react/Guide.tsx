@@ -2,10 +2,10 @@
 // look of the property cards. It opens once per game on each device, and again from the Rules tab.
 import {useState, type ReactNode} from 'react';
 import {app} from '../app/state';
-import {BAND, BILL_DAR, BILL_RIAD, CHRIKA_PAYOUT, FAIR_STEP, LOAN_MAX, LOAN_STEP, RAIL_RENT, RAIL_SIDE, SHUFA_FROM, SHUFA_MARKUP, boardOf} from '../engine/data';
+import {BAND, BILL_RATES, CHRIKA_BANK, CHRIKA_PAYOUT, CHRIKA_PREMIUM, GROUPS, FAIR_STEP, LOAN_MAX, LOAN_STEP, RAIL_RENT, RAIL_SIDE, SHUFA_FROM, SHUFA_MARKUP, boardOf} from '../engine/data';
 import {interestOn, salary, startCash} from '../engine/engine';
 import type {Game} from '../engine/types';
-import {fmt, spN, t} from '../i18n/core';
+import {cityN, fmt, spN, t} from '../i18n/core';
 
 export interface Rule { k: string; ar: string; band: string; icon: ReactNode; p?: Record<string, string | number>; ex: ReactNode }
 
@@ -41,15 +41,18 @@ export function guideRules(G: Game): Rule[] {
     out.push({k: 'shufa', ar: 'الشفعة', band: '#7a1f24', icon: ICONS.shufa, p: {r: SHUFA_FROM, n: Math.round(SHUFA_MARKUP * 100)},
       ex: t('gd.shufa.ex', {s: spN(i, G), a: fmt(price), b: fmt(Math.round(price * SHUFA_MARKUP))})});
   }
-  if (s.bills) out.push({k: 'bills', ar: 'الفواتير', band: '#3f5b68', icon: ICONS.bills, p: {a: fmt(BILL_DAR), b: fmt(BILL_RIAD)},
-    ex: t('gd.bills.ex', {a: fmt(3 * BILL_DAR + BILL_RIAD)})});
+  if (s.bills) {
+    const pct = BILL_RATES.map(x => Math.round(x * 100)), cost = 5 * GROUPS.green.house;
+    out.push({k: 'bills', ar: 'الفواتير', band: '#3f5b68', icon: ICONS.bills, p: {a: pct[0], r: pct.map(x => x + '%').join(' · ')},
+      ex: t('gd.bills.ex', {g: cityN('green'), c: fmt(cost), x: fmt(cost * BILL_RATES[0]), y: fmt(cost * BILL_RATES[BILL_RATES.length - 1])})});
+  }
   if (s.train) {
     const rv = Math.max(0, B.spaces.findIndex(x => x.id === '15')), side = Math.floor(rv / B.side);
     let row = 0; for (let j = side * B.side + 1; j < side * B.side + B.side; j++) { const sp = B.spaces[j]; if (sp.t === 'prop') row += sp.rent[5]; }
     out.push({k: 'train', ar: 'السفر بالقطار', band: BAND.rail, icon: ICONS.train, p: {n: Math.round(RAIL_SIDE * 100)},
       ex: t('gd.train.ex', {s: spN(rv, G), a: fmt(RAIL_RENT[0]), b: fmt(RAIL_RENT[0] + Math.round(row * RAIL_SIDE / 10) * 10)})});
   }
-  if (s.chrika) out.push({k: 'chrika', ar: 'الشركة والغدر', band: '#8b2635', icon: ICONS.chrika, p: {n: Math.round(CHRIKA_PAYOUT * 100)}, ex: t('gd.chrika.ex')});
+  if (s.chrika) out.push({k: 'chrika', ar: 'الشركة والغدر', band: '#8b2635', icon: ICONS.chrika, p: {x: 1 + CHRIKA_PREMIUM, n: Math.round(CHRIKA_PAYOUT * 100), b: Math.round(CHRIKA_BANK * 100)}, ex: t('gd.chrika.ex')});
   if (s.timer) out.push({k: 'pause', ar: 'توقيف المؤقت', band: '#3f4a5c', icon: ICONS.pause, ex: t('gd.pause.ex')});
   return out;
 }

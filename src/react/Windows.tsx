@@ -4,10 +4,10 @@
 import {useEffect, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import {amHost, commit, dispatch, drafting, hostAct, lobbyJoin, playJoin, sendIntent} from '../app/authority';
 import {app, inDiscord, saveName} from '../app/state';
-import {BAND, BILL_DAR, BILL_RIAD, GHEDR_UNLOCK_ROUND, GROUPS, RAIL_RENT, RAIL_SIDE, boardOf} from '../engine/data';
-import {canGhedr, canShufa, chrikaCandidates, netWorth, shufaPrice, sideBonus, tradeable} from '../engine/engine';
+import {BAND, BILL_RATES, CHRIKA_BANK, CHRIKA_PAYOUT, GHEDR_UNLOCK_ROUND, GROUPS, RAIL_RENT, RAIL_SIDE, boardOf} from '../engine/data';
+import {billRate, canGhedr, canKick, canShufa, chrikaCandidates, netWorth, shufaPrice, sideBonus, tradeable} from '../engine/engine';
 import type {Action, Game, GroupId} from '../engine/types';
-import {alive, chrikaExitSplit, chrikaOf, chrikaValue, colorOf, ghedrProgress, groupIdx, isOwnable, ownedBy, priceOf} from '../engine/util';
+import {alive, chrikaExitSplit, chrikaOf, chrikaPremium, colorOf, ghedrProgress, groupIdx, isOwnable, ownedBy, partPrice, priceOf} from '../engine/util';
 import {cityN, fmt, noteN, num, spN, t, tokN} from '../i18n/core';
 import type {Lobby} from '../online/table';
 import {toast} from '../ui/dom';
@@ -188,7 +188,7 @@ function DeedWindow({i}: {i: number}) {
     head = <div className="head" style={{background: BAND.util}}><div className="ar">{s.ar}</div>{!ar && <div className="lt">{s.glyph} {nm}</div>}</div>;
     rows = [row('p', t('dm.price'), fmt(s.price)), row('1', t('dm.util1'), t('dm.x40')), row('2', t('dm.util2'), t('dm.x100')),
       ...(B.utils.length >= 3 ? [row('3', t('dm.util3'), t('dm.x200'))] : []),
-      ...(V?.settings?.bills ? [row('b', t('dm.bill'), t('dm.billV', {a: fmt(BILL_DAR), b: fmt(BILL_RIAD)}))] : [])];
+      ...(V?.settings?.bills ? [row('b', t('dm.bill'), t('dm.billV', {n: Math.round((props ? billRate(V, i) : BILL_RATES[0]) * 100)})), row('u', t('dm.billUp'), BILL_RATES.map(x => Math.round(x * 100) + '%').join(' · '))] : [])];
     note = noteN(i, V);
   } else {
     note = s.t === 'tax' ? t('info.tax', {a: fmt(s.amount || 0), d: V && V.settings && V.settings.daret ? t('info.taxDaret') : ''}) : t('info.' + s.t);
@@ -614,16 +614,25 @@ function ChrikaWindow() {
     dispatch({t: 'chrikaExit', g}, me.id);
     toast(t('ch.exitSent', {p: V.players[partner].name}));
   };
+  const askSell = (g: GroupId, partner: number) => {
+    sent.current = true;
+    closeModal();
+    dispatch({t: 'chrikaSell', g}, me.id);
+    if (V.players[partner].cash >= partPrice(V, g, me.id)) toast(t('ch.sellSent', {p: V.players[partner].name}));
+  };
+  const kick = (g: GroupId) => { sent.current = true; closeModal(); dispatch({t: 'chrikaKick', g}, me.id); };
   return (
     <Frame kind="chrika" cls="wide chrika-modal" title={<><span>{t('ch.title')}</span> <span className="tr-ar">شركة</span></>} footer={<button className="btn" onClick={closeModal}>{t('btn.done')}</button>}>
       {/* Live L'Ghedr Unlock Progress Banner */}
       <div className={`ch-ubanner${V.ghedrOpen ? ' open' : ''}`}>
         <div className="ch-ub-top">
           <span>{V.ghedrOpen ? '🔥 ' + t('ch.unlocked') : '🔒 ' + t('ch.locked', {n: gp.leftToUnlock, r: GHEDR_UNLOCK_ROUND})}</span>
-          <b>{V.ghedrOpen ? '7+ OPEN' : `${gp.owned}/${gp.needed} · R${V.round}/${GHEDR_UNLOCK_ROUND}`}</b>
+          <b>{V.ghedrOpen ? t('tp.open') : `${gp.owned}/${gp.needed} · R${V.round}/${GHEDR_UNLOCK_ROUND}`}</b>
         </div>
         <div className="ch-ub-bar"><i style={{width: `${V.ghedrOpen ? 100 : unlockPct}%`}} /></div>
       </div>
+
+      <PremiumNote G={V} />
 
       {/* Active Partnerships */}
       {active.length > 0 && (
@@ -633,9 +642,10 @@ function ChrikaWindow() {
             const other = c.a === me.id ? c.b : c.a;
             const partner = V.players[other];
             const myShare = c.a === me.id ? c.shareA : 100 - c.shareA;
-            const {keep} = chrikaValue(V, c.g);
             const ex = chrikaExitSplit(V, c.g, me.id, other);
             const ghedrOk = canAct && canGhedr(V, me.id, c.g);
+            const price = partPrice(V, c.g, me.id), broke = canAct && me.cash < 0, sold = partner.cash >= price;
+            const kickAt = partPrice(V, c.g, other), kickOk = canKick(V, me.id, c.g);
             return (
               <div key={c.g} className="ch-desk-card" style={{'--cc': GROUPS[c.g].color} as CSSProperties}>
                 <div className="ch-dc-hd">
@@ -665,12 +675,16 @@ function ChrikaWindow() {
                   </div>
                 </div>
 
+                {broke && <div className="chrika-warn">{t(sold ? 'ch.sellNote' : 'ch.sellBank', {o: partner.name, a: fmt(price), b: fmt(partPrice(V, c.g, me.id, CHRIKA_BANK))})}</div>}
+                {kickOk && <div className="chrika-warn">⛔ {t('ch.kickNote', {o: partner.name, g: cityN(c.g), n: Math.round(CHRIKA_PAYOUT * 100)})}</div>}
                 <div className="ch-dc-acts">
+                  {broke && <button className="btn sm gold" onClick={() => askSell(c.g, other)}>{t('btn.chrikaSell', {a: fmt(sold ? price : partPrice(V, c.g, me.id, CHRIKA_BANK))})}</button>}
+                  {kickOk && <button className="btn sm gold" disabled={!canAct || me.cash < kickAt} onClick={() => kick(c.g)}>{t('btn.chrikaKick', {o: partner.name, a: fmt(kickAt)})}</button>}
                   <button className="btn sm ghost" disabled={!canAct} onClick={() => askExit(c.g, other)}>
                     🤝 {t('btn.chrikaExit')} · <b>+{fmt(ex.a)}</b>
                   </button>
-                  <button className="btn sm danger" disabled={!ghedrOk} title={V.ghedrOpen ? undefined : t('ch.ghedrLockedTip')} onClick={() => openGhedr(c.g)}>
-                    🎲 {t('btn.ghedrGo', {a: fmt(keep)})}
+                  <button className="btn sm danger" disabled={!ghedrOk} title={me.gheddar ? t('ch.once') : V.ghedrOpen ? undefined : t('ch.ghedrLockedTip')} onClick={() => openGhedr(c.g)}>
+                    🎲 {t('btn.ghedrGo')}
                   </button>
                 </div>
               </div>
@@ -771,14 +785,16 @@ function ChrikaReplyWindow() {
   const from = V.players[o.from], to = V.players[o.to];
   const shareFrom = o.shareFrom ?? 50;
   const shareTo = 100 - shareFrom;
-  const ex = chrikaExitSplit(V, o.g, o.from, o.to);
+  const ex = chrikaExitSplit(V, o.g, o.from, o.to), price = partPrice(V, o.g, o.from), sell = o.kind === 'sell';
   const answer = (accept: boolean) => { closeModal(); dispatch({t: 'chrikaReply', accept}, o.to); };
   return (
-    <Frame kind="creply" cls="wide chrika-modal" title={t(o.kind === 'form' ? 'chr.formTitle' : 'chr.exitTitle', {p: to.name})} mine footer={<>
+    <Frame kind="creply" cls="wide chrika-modal" title={t(o.kind === 'form' ? 'chr.formTitle' : sell ? 'chr.sellTitle' : 'chr.exitTitle', {p: to.name})} mine footer={<>
       <button className="btn ghost" onClick={() => answer(false)}>{t('btn.refuse')}</button>
-      <button className="btn green" onClick={() => answer(true)}>{t('btn.accept')}</button>
+      <button className="btn green" onClick={() => answer(true)}>{sell ? t('btn.chrikaBuy', {a: fmt(price)}) : t('btn.accept')}</button>
     </>}>
       {app.MODE === 'local' && <p style={{margin: 0}}><Rich k="trr.pass" p={{p: to.name}} /></p>}
+      {o.kind === 'form' && <PremiumNote G={V} />}
+      {sell && <p style={{margin: 0}}><Rich k="chr.sellBody" p={{p: from.name, g: cityN(o.g), a: fmt(price), n: t(V.settings.dlala ? 'chr.sellAuc' : 'chr.sellFree')}} /></p>}
       <div className="ch-desk-card" style={{'--cc': GROUPS[o.g].color} as CSSProperties}>
         <div className="ch-dc-hd">
           <span className="ch-city-dot" style={{background: GROUPS[o.g].color}} />
@@ -812,7 +828,7 @@ function ChrikaReplyWindow() {
               </div>
             </div>
           </>
-        ) : (
+        ) : !sell && (
           <div className="gh-outcomes">
             <div className="gh-box win">
               <small>{t('ch.youGet', {p: to.name})}</small>
@@ -829,41 +845,42 @@ function ChrikaReplyWindow() {
   );
 }
 
-/* ---------- confirming High-Risk Hybrid L'Ghedr ---------- */
+/** what building in a shared city costs on top of the normal price now, while part of the board is unsold */
+export function PremiumNote({G}: {G: Game}) {
+  const n = Math.round(chrikaPremium(G) * 100);
+  return n > 0 ? <div className="muted" style={{fontSize: 12.5}}>🏗️ {t('ch.premium', {n})}</div> : null;
+}
+
+/* ---------- confirming L'Ghedr ---------- */
 function GhedrWindow({g}: {g: GroupId}) {
   const V = game(); if (!V) return null;
   const ch = chrikaOf(V, g); if (!ch) return null;
   const pid = V.cur;
   if (ch.a !== pid && ch.b !== pid) return null;
   const victim = V.players[ch.a === pid ? ch.b : ch.a];
-  const {keep, daretCut} = chrikaValue(V, g);
   return (
     <Frame kind="ghedr" cls="wide chrika-modal ghedr-modal" title={<><span>{t('ch.ghedrTitle', {g: cityN(g)})}</span> <span className="tr-ar">الغدر</span></>} footer={<>
       <button className="btn ghost" onClick={closeModal}>{t('btn.cancel')}</button>
       <button className="btn danger" disabled={!canGhedr(V, pid, g)} onClick={() => { closeModal(); dispatch({t: 'ghedr', g}, pid); }}>
-        🎲 {t('btn.ghedrGo', {a: fmt(keep)})}
+        🎲 {t('btn.ghedrGo')}
       </button>
     </>}>
       <CityStreetStrip V={V} g={g} meId={pid} />
 
       <div className="gh-outcomes">
         <div className="gh-box win">
-          <div className="gh-top"><b>🎲 7+ Escape</b><span>~58%</span></div>
-          <div className="gh-big">+{fmt(keep)}</div>
-          <div className="gh-meta">
-            {V.settings.daret && daretCut > 0 && <span>{t('ch.daretCut', {a: fmt(daretCut)})}</span>}
-            <span>{t('ch.cityToBank', {g: cityN(g)})}</span>
-          </div>
+          <div className="gh-top"><b>🎲 {t('ch.gwTop')}</b><span>44%</span></div>
+          <div className="gh-big" style={{fontSize: 18}}>{t('ch.ghedrWin', {g: cityN(g)})}</div>
+          <div className="gh-meta"><span>{t('ch.gwKeep')}</span></div>
         </div>
         <div className="gh-box lose">
-          <div className="gh-top"><b>🚨 2–6 Busted</b><span>~42%</span></div>
-          <div className="gh-big red">0 DH</div>
-          <div className="gh-meta">
-            <span>{t('ch.seizesAll', {o: victim.name, g: cityN(g)})}</span>
-          </div>
+          <div className="gh-top"><b>🚨 {t('ch.glTop')}</b><span>56%</span></div>
+          <div className="gh-big red" style={{fontSize: 18}}>{t('ch.seizesAll', {o: victim.name, g: cityN(g)})}</div>
+          <div className="gh-meta"><span>{t('ch.glJail')}</span></div>
         </div>
       </div>
 
+      <p className="muted" style={{margin: 0, fontSize: 12.5}}>{t('ch.gOnce')}</p>
       <div className="gh-curse-grid">
         <span>🔒 {t('ch.cBail')}</span>
         <span>🏦 {t('ch.cCredit')}</span>
