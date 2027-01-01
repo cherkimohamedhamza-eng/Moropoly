@@ -1,7 +1,11 @@
 // Lightweight anonymous gameplay beacons to /api/ev (zero cookies, zero PII, skipped on localhost).
 import {app} from '../app/state';
+import {lsGet, lsSet} from './storage';
 
 const endedLocal = new WeakSet();
+/** where this device's unfinished game was last counted as left: {round, day} */
+const STOP = 'moropoly.localStop';
+const lastStop = () => lsGet(STOP) || undefined;
 
 function canSend(){
   try{
@@ -36,6 +40,7 @@ export function trackVisit(){
 
 export function trackLocalStart(G){
   if(!G) return;
+  lsSet(STOP,null);
   const board=G.settings&&G.settings.board==='classic'?'classic':'grand';
   const humans=Array.isArray(G.players)?G.players.filter(p=>p.human).length:1;
   sendEv({t:'localStart',board,humans});
@@ -45,5 +50,16 @@ export function trackLocalEnd(G){
   if(!G||!G.over||endedLocal.has(G)) return;
   endedLocal.add(G);
   const board=G.settings&&G.settings.board==='classic'?'classic':'grand';
-  sendEv({t:'localEnd',board});
+  sendEv({t:'localEnd',board,round:G.round,was:lastStop()});
+  if(canSend()) lsSet(STOP,null);
+}
+
+/** the player leaves the page or goes home with a game unfinished: counts the round it stands at, once per round */
+export function trackLocalStop(){
+  const G=app.G;
+  if(app.MODE!=='local'||!G||G.over||!canSend()) return;
+  const was=lastStop();
+  if(was&&was.round===G.round) return;
+  lsSet(STOP,{round:G.round,day:new Date().toISOString().slice(0,10)});
+  sendEv({t:'localStop',round:G.round,was});
 }

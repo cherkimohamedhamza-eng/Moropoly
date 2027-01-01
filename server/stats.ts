@@ -1,9 +1,16 @@
 // Anonymous, zero-cookie gameplay analytics stored in a single reserved Durable Object ("__stats__").
-// Tracks only aggregate counts (visits, solo vs online games, Grand vs Classic board, language, device).
+// Tracks only aggregate counts (visits, solo vs online games, Grand vs Classic board, language, device,
+// and the round games end or are left at).
+import type { StopMark } from '../src/online/room';
 
 export type LangKey = 'en' | 'fr' | 'ar';
 export type DeviceKey = 'mobile' | 'desktop';
 export type BoardKey = 'grand' | 'classic';
+
+/** how many games ended, or were left unfinished, at each round: { "12": 3 } means three games at round 12.
+ *  An unfinished game counts once, at the round it stood at when the last player left. */
+export type RoundCounts = Record<string, number>;
+export type RoundKey = 'onlineStops' | 'onlineEnds' | 'localStops' | 'localEnds';
 
 export interface StatBucket {
   visits: number;
@@ -17,6 +24,8 @@ export interface StatBucket {
   boardClassic: number;
   lang: Record<LangKey, number>;
   device: Record<DeviceKey, number>;
+  /** missing in days counted before rounds were */
+  rounds?: Record<RoundKey, RoundCounts>;
 }
 
 export interface StatsStore {
@@ -29,16 +38,22 @@ export interface StatsStore {
 export type ClientStatEvent =
   | { t: 'visit'; lang?: LangKey; device?: DeviceKey }
   | { t: 'localStart'; board?: BoardKey; humans?: number }
-  | { t: 'localEnd'; board?: BoardKey };
+  | { t: 'localStop'; round: number; was?: StopMark }
+  | { t: 'localEnd'; board?: BoardKey; round?: number; was?: StopMark };
 
 export type ServerStatEvent =
   | { t: 'onlineRoom' }
   | { t: 'onlineStart'; board?: BoardKey; humans?: number }
-  | { t: 'onlineEnd'; board?: BoardKey };
+  /** everyone left an unfinished game; `day` is when it was last played, `was` where it was counted before */
+  | { t: 'onlineStop'; round: number; day?: string; was?: StopMark }
+  | { t: 'onlineEnd'; board?: BoardKey; round?: number; was?: StopMark };
 
 export type StatEvent = ClientStatEvent | ServerStatEvent;
 
 const MAX_DAYS = 90;
+/** games can run without a round limit; anything longer is counted here */
+const MAX_ROUND = 99;
+const emptyRounds = (): Record<RoundKey, RoundCounts> => ({ onlineStops: {}, onlineEnds: {}, localStops: {}, localEnds: {} });
 
 export function emptyBucket(): StatBucket {
   return {
@@ -53,6 +68,7 @@ export function emptyBucket(): StatBucket {
     boardClassic: 0,
     lang: { en: 0, fr: 0, ar: 0 },
     device: { mobile: 0, desktop: 0 },
+    rounds: emptyRounds(),
   };
 }
 
@@ -68,13 +84,29 @@ const cleanHumans = (v: unknown): number => {
   return Number.isFinite(n) && n >= 1 && n <= 8 ? n : 1;
 };
 
+const cleanRound = (v: unknown): number | undefined => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_ROUND) : undefined;
+};
+const cleanDay = (v: unknown): string | undefined => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? v : undefined);
+const cleanMark = (v: unknown): StopMark | undefined => {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  const round = cleanRound(o.round), day = cleanDay(o.day);
+  return round && day ? { round, day } : undefined;
+};
+const cleanEnd = (o: Record<string, unknown>) => ({ board: cleanBoard(o.board), round: cleanRound(o.round), was: cleanMark(o.was) });
+
 /** Validates an untrusted browser beacon payload (strict allowlist). */
 export function parseClientEvent(raw: unknown): ClientStatEvent | null {
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
   if (o.t === 'visit') return { t: 'visit', lang: cleanLang(o.lang), device: cleanDevice(o.device) };
   if (o.t === 'localStart') return { t: 'localStart', board: cleanBoard(o.board), humans: cleanHumans(o.humans) };
-  if (o.t === 'localEnd') return { t: 'localEnd', board: cleanBoard(o.board) };
+  if (o.t === 'localStop') {
+    const round = cleanRound(o.round);
+    return round ? { t: 'localStop', round, was: cleanMark(o.was) } : null;
+  }
+  if (o.t === 'localEnd') return { t: 'localEnd', ...cleanEnd(o) };
   return null;
 }
 
@@ -84,8 +116,24 @@ export function parseServerEvent(raw: unknown): ServerStatEvent | null {
   const o = raw as Record<string, unknown>;
   if (o.t === 'onlineRoom') return { t: 'onlineRoom' };
   if (o.t === 'onlineStart') return { t: 'onlineStart', board: cleanBoard(o.board), humans: cleanHumans(o.humans) };
-  if (o.t === 'onlineEnd') return { t: 'onlineEnd', board: cleanBoard(o.board) };
+  if (o.t === 'onlineStop') {
+    const round = cleanRound(o.round);
+    return round ? { t: 'onlineStop', round, day: cleanDay(o.day), was: cleanMark(o.was) } : null;
+  }
+  if (o.t === 'onlineEnd') return { t: 'onlineEnd', ...cleanEnd(o) };
   return null;
+}
+
+function addRound(b: StatBucket, key: RoundKey, round: number | undefined) {
+  if (!round) return;
+  const counts = (b.rounds ??= emptyRounds())[key];
+  counts[round] = (counts[round] || 0) + 1;
+}
+/** the game went on after it was counted as left, so that count goes */
+function dropRound(b: StatBucket | undefined, key: RoundKey, round: number) {
+  const counts = b?.rounds?.[key];
+  if (!counts?.[round]) return;
+  if (--counts[round] <= 0) delete counts[round];
 }
 
 function addToBucket(b: StatBucket, ev: StatEvent) {
@@ -102,6 +150,10 @@ function addToBucket(b: StatBucket, ev: StatEvent) {
       break;
     case 'localEnd':
       b.localEnds++;
+      addRound(b, 'localEnds', ev.round);
+      break;
+    case 'localStop':
+      addRound(b, 'localStops', ev.round);
       break;
     case 'onlineRoom':
       b.onlineRooms++;
@@ -114,11 +166,21 @@ function addToBucket(b: StatBucket, ev: StatEvent) {
       break;
     case 'onlineEnd':
       b.onlineEnds++;
+      addRound(b, 'onlineEnds', ev.round);
+      break;
+    case 'onlineStop':
+      addRound(b, 'onlineStops', ev.round);
       break;
   }
 }
 
 export function applyStatEvent(store: StatsStore, ev: StatEvent, day: string): StatsStore {
+  if (ev.t === 'onlineStop' && ev.day) day = ev.day;
+  if ('was' in ev && ev.was) {
+    const key = ev.t === 'onlineStop' || ev.t === 'onlineEnd' ? 'onlineStops' : 'localStops';
+    dropRound(store.totals, key, ev.was.round);
+    dropRound(store.days[ev.was.day], key, ev.was.round);
+  }
   if (!store.days[day]) store.days[day] = emptyBucket();
   addToBucket(store.totals, ev);
   addToBucket(store.days[day], ev);
@@ -147,6 +209,10 @@ function sumRange(days: Record<string, StatBucket>, sinceDay: string): StatBucke
     out.lang.ar += b.lang.ar;
     out.device.mobile += b.device.mobile;
     out.device.desktop += b.device.desktop;
+    for (const [key, counts] of Object.entries(b.rounds ?? {})) {
+      const sum = out.rounds![key as RoundKey];
+      for (const [round, n] of Object.entries(counts)) sum[round] = (sum[round] || 0) + n;
+    }
   }
   return out;
 }
@@ -169,7 +235,7 @@ export function buildStatsReport(store: StatsStore, nowMs = Date.now()) {
     today: store.days[today] ?? emptyBucket(),
     last7Days: sumRange(store.days, d7),
     last30Days: sumRange(store.days, d30),
-    totals: store.totals,
+    totals: { rounds: emptyRounds(), ...store.totals },
     days,
   };
 }

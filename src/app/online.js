@@ -5,6 +5,7 @@ import {TOKENS} from '../engine/data';
 import {log} from '../engine/engine';
 import {clone, rid} from '../engine/util';
 import {t} from '../i18n/core';
+import {trackLocalStop} from '../lib/analytics';
 import {rememberGame} from '../net/server';
 import {newTransport} from '../net/transport';
 import {$, esc, toast} from '../ui/dom';
@@ -127,6 +128,7 @@ function watchConnecting(T,code){
   },500);
 }
 export function teardownNet(){
+  trackLocalStop(); // every way out of a game on this device comes through here
   app.JOIN={sent:false,pin:null,denied:0,wrong:false,welcomed:null};
   try{app.NET.T&&app.NET.T.leave();}catch(e){}
   app.NET={T:null,code:null,myQ:[],mySeq:0};

@@ -95,9 +95,7 @@ export class GameRoom extends DurableObject<Env> {
           const humans = g.players.filter(p => p.human).length;
           this.recordOnlineStat({ t: 'onlineStart', board, humans });
         } else if (!prevOver && G.status === 'play' && (G as Game).over) {
-          const g = G as Game;
-          const board = g.settings?.board === 'classic' ? 'classic' : 'grand';
-          this.recordOnlineStat({ t: 'onlineEnd', board });
+          this.recordEnd(G as Game);
         }
       }
     } else if (r === 'rejected') this.send(ws, { t: 'rejected', of: m.t } as ServerMsg);
@@ -106,11 +104,13 @@ export class GameRoom extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket, code: number) {
     try { ws.close(code === 1005 ? 1000 : code, 'bye'); } catch { /* already closed */ }
     this.sendPresence(ws);
+    await this.recordLeft(ws);
     await this.arm(ws);
   }
 
   async webSocketError(ws: WebSocket) {
     this.sendPresence(ws);
+    await this.recordLeft(ws);
     await this.arm(ws);
   }
 
@@ -119,6 +119,7 @@ export class GameRoom extends DurableObject<Env> {
     const exp = this.room.expiresAt();
     if (exp != null && now >= exp) {
       for (const ws of this.ctx.getWebSockets()) { try { ws.close(4004, 'noGame'); } catch { /* gone */ } }
+      await this.recordLeft(); // games left before rounds were counted, or whose last goodbye never arrived
       await this.ctx.storage.deleteAlarm();
       await this.ctx.storage.deleteAll();
       this.room = new Room(null);
@@ -135,10 +136,7 @@ export class GameRoom extends DurableObject<Env> {
       this.sendState(now);
       if (!prevOver && this.room.d?.G.status === 'play' && (this.room.d.G as Game).over) {
         const g = this.room.d.G as Game;
-        if (!isSmokeTestCode(String(g.code || ''))) {
-          const board = g.settings?.board === 'classic' ? 'classic' : 'grand';
-          this.recordOnlineStat({ t: 'onlineEnd', board });
-        }
+        if (!isSmokeTestCode(String(g.code || ''))) this.recordEnd(g);
       }
     }
     await this.arm();
@@ -180,6 +178,18 @@ export class GameRoom extends DurableObject<Env> {
       body: JSON.stringify(ev),
     }).catch(() => {});
     this.ctx.waitUntil(p);
+  }
+  private recordEnd(g: Game) {
+    const board = g.settings?.board === 'classic' ? 'classic' : 'grand';
+    this.recordOnlineStat({ t: 'onlineEnd', board, round: g.round, was: this.room.d?.stop });
+  }
+  /** when the last player leaves an unfinished game, its round is counted (it moves if they come back and play on) */
+  private async recordLeft(leaving?: WebSocket) {
+    if (this.players(leaving).length > 0 || isSmokeTestCode(String(this.room.d?.G.code || ''))) return;
+    const left = this.room.leftAt();
+    if (!left) return;
+    await this.save();
+    this.recordOnlineStat({ t: 'onlineStop', ...left });
   }
   private async handleStats(req: Request, path: string): Promise<Response> {
     if (path === '/api/stats') {

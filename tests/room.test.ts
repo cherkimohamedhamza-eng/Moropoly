@@ -258,6 +258,77 @@ describe('anonymous gameplay stats', () => {
   });
 });
 
+describe('the round games stop at', () => {
+  const day = '2027-01-02', later = '2027-01-03';
+  const NOW = Date.parse('2027-01-02T12:00:00Z');
+  /** a game for one player and a computer, standing at a given round */
+  const playing = (round: number) => {
+    const r = new Room(null);
+    r.create('abcd1234', 'host', { name: 'H', token: 0 }, NOW);
+    r.handle('host', { t: 'host', op: 'addBot' }, NOW);
+    r.handle('host', { t: 'host', op: 'start' }, NOW);
+    (r.d!.G as Game).round = round;
+    return r;
+  };
+
+  it('counts a game once, where the last player left it', () => {
+    const r = playing(7);
+    expect(r.leftAt()).toEqual({ round: 7, day, was: undefined });
+    expect(r.leftAt()).toBeNull(); // came back and left again in the same round
+    (r.d!.G as Game).round = 9;
+    expect(r.leftAt()).toEqual({ round: 9, day, was: { round: 7, day } });
+  });
+  it('does not count a lobby or a finished game, and forgets the last game on a rematch', () => {
+    const lobby = new Room(null);
+    expect(lobby.leftAt()).toBeNull();
+    lobby.create('abcd1234', 'host', { name: 'H', token: 0 }, NOW);
+    expect(lobby.leftAt()).toBeNull();
+    const r = playing(5);
+    r.leftAt();
+    (r.d!.G as Game).over = true;
+    expect(r.leftAt()).toBeNull();
+    r.handle('host', { t: 'host', op: 'rematch' }, NOW);
+    r.handle('host', { t: 'host', op: 'start' }, NOW);
+    expect(r.leftAt()).toEqual({ round: 1, day, was: undefined });
+  });
+  it('moves the count when the game goes on, and clears it when it ends', () => {
+    const s = emptyStore(day);
+    applyStatEvent(s, { t: 'onlineStop', round: 7, day }, day);
+    applyStatEvent(s, { t: 'onlineStop', round: 7, day }, day); // another game
+    applyStatEvent(s, { t: 'onlineStop', round: 9, day: later, was: { round: 7, day } }, later);
+    expect(s.totals.rounds!.onlineStops).toEqual({ 7: 1, 9: 1 });
+    expect(s.days[day].rounds!.onlineStops).toEqual({ 7: 1 });
+    expect(s.days[later].rounds!.onlineStops).toEqual({ 9: 1 });
+    applyStatEvent(s, { t: 'onlineEnd', round: 25, was: { round: 9, day: later } }, later);
+    expect(s.totals.rounds).toEqual({ onlineStops: { 7: 1 }, onlineEnds: { 25: 1 }, localStops: {}, localEnds: {} });
+    expect(s.totals.onlineEnds).toBe(1);
+    const report = buildStatsReport(s, Date.parse('2027-01-03T10:00:00Z'));
+    expect(report.last7Days.rounds).toEqual(s.totals.rounds);
+    expect(report.today.rounds!.onlineEnds).toEqual({ 25: 1 });
+  });
+  it('dates a game found abandoned weeks later to the day it was last played', () => {
+    const s = emptyStore(day);
+    applyStatEvent(s, { t: 'onlineStop', round: 4, day }, '2027-02-01');
+    expect(Object.keys(s.days)).toEqual([day]);
+  });
+  it('keeps working on counts saved before rounds were', () => {
+    const s = emptyStore(day);
+    applyStatEvent(s, { t: 'onlineEnd' }, day); // an older page or server sends no round
+    delete s.totals.rounds; delete s.days[day].rounds;
+    expect(buildStatsReport(s, NOW).totals.rounds!.onlineStops).toEqual({});
+    expect(buildStatsReport(s, NOW).last7Days.onlineEnds).toBe(1);
+    applyStatEvent(s, { t: 'localStop', round: 3, was: { round: 2, day } }, day); // never goes below zero
+    expect(s.totals.rounds!.localStops).toEqual({ 3: 1 });
+  });
+  it('cleans what browsers send', () => {
+    expect(parseClientEvent({ t: 'localStop', round: 6 })).toEqual({ t: 'localStop', round: 6, was: undefined });
+    expect(parseClientEvent({ t: 'localStop', round: '__proto__' })).toBeNull();
+    expect(parseClientEvent({ t: 'localStop', round: 5000, was: { round: 2, day: 'x' } })).toEqual({ t: 'localStop', round: 99, was: undefined });
+    expect(parseClientEvent({ t: 'onlineStop', round: 6 })).toBeNull();
+    expect(parseServerEvent({ t: 'onlineStop', round: 6, day })).toEqual({ t: 'onlineStop', round: 6, day, was: undefined });
+  });
+});
+
 describe('online rematch', () => {
   it('lets only the host reset a finished match back to a fresh lobby with the same seats and rules', () => {
     const r = started(ANA);

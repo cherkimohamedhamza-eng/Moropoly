@@ -8,6 +8,9 @@ import {animMs, botDelay} from './pace';
 import type {ClientMsg, TableSummary} from './protocol';
 import {addBot, cleanSettings, handleRequest, lobbyJoin, newLobby, rematchLobby, removeSeat, startGame, timeUp, timerStamp, toggleBot, type Lobby, type Table} from './table';
 
+/** the round an unfinished game was left at, and the day it was last played (for the anonymous stats) */
+export interface StopMark { round: number; day: string }
+
 /** everything the server keeps for a table */
 export interface RoomData {
   v: 1;
@@ -20,6 +23,8 @@ export interface RoomData {
   botAt: number | null;
   /** the last animation already counted in busyUntil */
   seenSeq: number;
+  /** where this game is counted as left unfinished, until it goes on */
+  stop?: StopMark;
 }
 
 /** finished games are kept for a day so people can look at the final board; others for 30 days */
@@ -76,7 +81,7 @@ export class Room {
         case 'addBot': return addBot(L);
         case 'start': {
           const g = startGame(L); if (!g) return false;
-          d.G = g; d.busyUntil = now; d.seenSeq = g.seq;
+          d.G = g; d.busyUntil = now; d.seenSeq = g.seq; delete d.stop;
           return true;
         }
       }
@@ -143,6 +148,16 @@ export class Room {
     }
     this.schedule(now);
     return changed;
+  }
+
+  /** everyone has left: where the game stands, and where it was counted before. Null when it has finished,
+   *  has not started, or has not moved on since the last time everyone left. */
+  leftAt(): (StopMark & {was?: StopMark}) | null {
+    const d = this.d; if (!d || d.G.status !== 'play') return null;
+    const G = d.G as Game, was = d.stop;
+    if (G.over || was?.round === G.round) return null;
+    d.stop = {round: G.round, day: new Date(G.updated || 0).toISOString().slice(0, 10)};
+    return {...d.stop, was};
   }
 
   /** when to wake up for the computer, the turn timer, or to delete a finished or abandoned table.
